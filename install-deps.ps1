@@ -42,20 +42,20 @@ function Write-Normal { Write-Host $args[0] -ForegroundColor White }
 
 
 # BuildOrchestrator (BO) version that this script is for
-$BO_VERSION = "2.3.1-SNAPSHOT"
+$BO_VERSION = "2.3.2-SNAPSHOT"
 
 # Dependencies required by BuildOrchestrator (direct + transitive)
 # Format: groupId/artifactId/version
 $DEPS = @(
     "djavalibraries/dapplication/2.4.1",
     "djavalibraries/dutil/2.5.0",
-    "djavalibraries/dfile/2.6.0",
+    "djavalibraries/dfile/2.7.0-SNAPSHOT",
     "djavalibraries/dlog/2.4.0",
     "djavalibraries/duserinputoutput/2.4.1",
-    "djavalibraries/dparam/3.0.0",
-    "djavalibraries/dmaven/2.3.2",
+    "djavalibraries/dparam/3.0.1-SNAPSHOT",
+    "djavalibraries/dmaven/2.3.3-SNAPSHOT",
     "djavalibraries/dtest/2.2.4",
-    "djavalibraries/dsax/2.2.4",
+    "djavalibraries/dsax/2.2.5-SNAPSHOT",
     "djavalibraries/dxml/2.2.4",
     "javalibraries3rdparty/threadsafenumberformat/2.2.1"
 )
