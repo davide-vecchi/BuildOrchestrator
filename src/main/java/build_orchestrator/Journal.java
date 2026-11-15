@@ -1,7 +1,5 @@
 /**
  * Created by Davide on 2026-02-11 .
- *
- * @formatter:off
  */
 package build_orchestrator;
 
@@ -20,6 +18,10 @@ import java.util.List;
 
 import static dutil.object.ObjectUtilities.assertNonNull;
 import static dutil.string.TextUtilities.assertNonBlank;
+
+
+// @formatter:off
+
 
 /**
  * Class to record the performed operations (e.g. {@link BuildOrchestrator#execModulesBuild() builds}, {@link BuildOrchestrator#deployBuiltModule

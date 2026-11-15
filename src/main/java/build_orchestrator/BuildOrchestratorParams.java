@@ -1,7 +1,5 @@
 /**
  * Created by Davide on 2026-01-28 .
- *
- * @formatter:off
  */
 
 package build_orchestrator;
@@ -38,6 +36,10 @@ import static java.lang.Boolean.FALSE;
 import static java.lang.Boolean.TRUE;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.apache.commons.lang3.StringUtils.defaultIfBlank;
+
+
+// @formatter:off
+
 
 /**
  * Class containing the fields that represent the user-controlled parameters (AKA "inputs") of a {@link
