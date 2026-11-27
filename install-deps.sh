@@ -43,7 +43,7 @@ BO_VERSION="2.3.2-SNAPSHOT"
 declare -a DEPS=(
     "djavalibraries/dapplication/2.4.2-SNAPSHOT"
     "djavalibraries/dutil/2.5.1-SNAPSHOT"
-    "djavalibraries/dlog/2.4.0"
+    "djavalibraries/dlog/2.4.1-SNAPSHOT"
     "djavalibraries/duserinputoutput/2.4.2-SNAPSHOT"
     "djavalibraries/dfile/2.7.0-SNAPSHOT"
     "djavalibraries/dparam/3.0.1-SNAPSHOT"
@@ -51,7 +51,7 @@ declare -a DEPS=(
     "djavalibraries/dtest/2.2.5-SNAPSHOT"
     "djavalibraries/dsax/2.2.5-SNAPSHOT"
     "djavalibraries/dxml/2.2.5-SNAPSHOT"
-    "javalibraries3rdparty/threadsafenumberformat/2.2.1"
+    "javalibraries3rdparty/threadsafenumberformat/2.2.2-SNAPSHOT"
 )
 
 echo ""
