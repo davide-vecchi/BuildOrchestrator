@@ -66,6 +66,7 @@ import static org.fusesource.jansi.Ansi.Color.BLACK;
 import static org.fusesource.jansi.Ansi.Color.CYAN;
 import static org.fusesource.jansi.Ansi.Color.RED;
 import static org.fusesource.jansi.Ansi.Color.YELLOW;
+import dutil.value_holder.ObjectAndDescr;
 
 
 // @formatter:off
@@ -77,8 +78,8 @@ import static org.fusesource.jansi.Ansi.Color.YELLOW;
  */
 @SuppressWarnings({"PublicConstructor", "NonFinalUtilityClass", "UtilityClassWithoutPrivateConstructor"})
 public class BuildOrchestratorMain {
-	
-	
+
+
 	/**
 	 * The name of this program. Short name, no description (see #APP_DESCR).
 	 */
@@ -87,28 +88,53 @@ public class BuildOrchestratorMain {
 	/**
 	 * The description of this program. Description, not a Short name (see #APP_NAME).
 	 */
-	public static final String APP_DESCR = APP_NAME + " - Build orchestrator for building Java projects with Maven.";
+	public static final String APP_DESCR = buildAppDescr();
+	
+  /**
+   * Builds {@link #APP_DESCR}, appending the module's version when it can be determined.
+   *
+   * @return The description, with the version when available.
+   */
+  private static String buildAppDescr() {
+  
+    String versionSuffix;
+    
+    try {
+    
+      final ObjectAndDescr<String> version = AAppContext.getVersion(BuildOrchestratorMain.class);
+      
+      versionSuffix = version.object != null ? " v. " + version.object : EMPTY;
+    }
+    catch (RuntimeException e) {
+    
+      // : The version is decorative: a failure to read it must not abort the startup :
+      
+      versionSuffix = EMPTY;
+    }
+    return APP_NAME + versionSuffix + " - Build orchestrator for building Java projects with Maven.";
+  }
+  
   
   /**
    * Each of these characters, if entered alone by the user as the answer to a question, means that the user is
    * requesting to terminate the program.
    */
   static final String CANCEL_CHARS = "Cc/";
-	
-	
+  
+  
 	/**
 	 * Entry point of the BuildOrchestrator program.
 	 *
 	 * @param args The command line args.
 	 */
 	public static void main(String[] args) throws Exception {
-    
+	
     setSystemEncodingUTF8();
     
 		final BuildOrchestrator orchestrator;
 		
 		try (
-      
+		
       final Log screenLog = new Log(APP_DESCR + " - screen log",    APP_NAME + "_screen-log.LOG", true);
       
       final Log userLog =   new Log(APP_DESCR + " - user log",      APP_NAME + "_user-log.LOG",   true);
@@ -117,10 +143,10 @@ public class BuildOrchestratorMain {
       
       final ConditionallyCloseablePrintStream out = new ConditionallyCloseablePrintStream(
                                                               System.out, true, CHARSET_UTF_8, false);
-      
+                                                              
       final ConditionallyCloseablePrintStream err = new ConditionallyCloseablePrintStream(
                                                  System.err, true, CHARSET_UTF_8, false);
-      
+                                                 
       final AAppContext ac = newAppContext(
                          ColorConsoleUserIO.newInstance1(System.in,         out,                 err
                                                              , CYAN,   BLACK,   RED
@@ -130,13 +156,13 @@ public class BuildOrchestratorMain {
 			assertTrue(ac.screenLog.logBare, "The Screen Log must have logBare true. It can be set here instead of asserting, but why is it not true already ?");
 			
 			try {
-				
+			
 				writeLogsHeaders(ac.screenLog, ac.userLog, ac.devLog, APP_NAME, APP_DESCR);
 				
 				showStartupMessages(ac);
-        
+				
         if (isNotEmpty(args) && args.length > ONE_i) {
-          
+        
           throw new IllegalArgumentException("The program must be started with either 0 or 1 arguments (if started with 1 argument, that argument must be the path to the Build List to use). Instead, the program has been started with " + args.length + " arguments, which are the following:" + NL + Arrays.toString(args));
         }
         orchestrator = newBuildOrchestrator(isNotEmpty(args) ? args[ZERO_i] : null
@@ -144,7 +170,7 @@ public class BuildOrchestratorMain {
 				orchestrator.run();
 			}
 			catch (InterruptedException ie) { // Compliant; the interrupted state is restored
-				
+			
 				ac.outDevLog( NLT + "Interrupted !!!!!" + NL + getFullDescriptionWithRootCause(ie));
 				
 				// Clean up whatever needs to be handled before interrupting :
@@ -152,17 +178,17 @@ public class BuildOrchestratorMain {
 				Thread.currentThread().interrupt();
 			}
 			catch (UserRequestedTermination t) {
-				
+			
 				ac.warnUser(NL + (t.getMessage() != null ? t.getMessage() : "Terminated on user request."));
 			}
 			catch (Exception e) {
-				
+			
 				ac.errUser(NL2 + "Terminated due to an error : " + e.getClass().getSimpleName() + " :" + NL2T + e.getLocalizedMessage() + NL2);
 				
 				ac.outUserLog(getFullDescriptionWithRootCause(e));
 			}
 			finally {
-				
+			
 				ac.showLogInfo();
 			}
 		}
@@ -199,7 +225,7 @@ public class BuildOrchestratorMain {
                                                                                                          : "main"
                                                                              , "resources")
                                                                   , ac);
-    
+                                                                  
 		// Setup all the configuration params from the configuration file :
 		
 		final BuildOrchestratorParams params = newBuildOrchestratorParams(readConfigurationMap(configurationFile
@@ -207,32 +233,32 @@ public class BuildOrchestratorMain {
 																											 , "Configuration file " +  dq(
 																							                 getCanonicalPath(configurationFile))
 																									       , ac);
-		
+																									       
 		// Initialize the instance of the BuildOrchestrator application :
-    
+		
     final String buildListFilepath = assertValidPath(normalizeNameSepsForOS(
-      
+    
                 buildListPath                       != null ?
-              
+                
                       buildListPath :                               // : The Build List path was given as arg.
-              
+                      
                       params.getBuildListFilepath().value != null ?
                       
                       params.getBuildListFilepath().value :         // : The Build List path, which was not given as arg,
                                                                     //   was specified in the configuration file.
-                      
+                                                                    
                       askBuildListFilepath("Build List file name not specified, enter it :"
                                         , CANCEL_CHARS
                                                 , ac))         // : The Build List path, which was not given as arg
                                                                    //   and was not specified in the configuration file,
                                                                    //   was asked to the user in console.
         , FALSE);
-    
+        
 		final File buildListFile = newValidatedFile(buildListFilepath, true, TEN_i);
 		
 		return BuildOrchestrator.newInstance(params, buildListFile);
 	}
-  
+	
   /**
    * @param prePrompt Text to show right before the prompt that this method shows (which starts with "Enter the Build
    *                  List file name" etc.). It will not be re-shown if the entered value is invalid and causes the
@@ -246,7 +272,7 @@ public class BuildOrchestratorMain {
    * @throws UserRequestedTermination If the user responds to the question with one of the {@code cancelChars}.
    */
   private static String askBuildListFilepath(String prePrompt, @NotNull String cancelChars, @NotNull AAppContext ac) throws UserRequestedTermination, InterruptedException {
-    
+  
     ac.warnUser(NL + prePrompt);
     
     final String prompt = "Enter the Build List file name, with or without path (the current folder is " + dq(getCurrentFolder())
@@ -256,11 +282,11 @@ public class BuildOrchestratorMain {
     boolean done;
     
     do {
-      
+    
       result = ac.userIO.in(prompt , EMPTY, cancelChars);
       
       if (result == null) {
-        
+      
         // : The user requested to abort :
         
         ac.warnUser(NL + "Terminating as requested by the user.");
@@ -272,13 +298,13 @@ public class BuildOrchestratorMain {
       done = notExisting == null;
       
       if (! done) {
-        
+      
         ac.warnUser(notExisting);
         
         final InterruptedException ie = waitMillis(500);
         
         if (ie != null) {
-          
+        
           throw ie;
         }
       }
@@ -299,7 +325,7 @@ public class BuildOrchestratorMain {
 	static BuildOrchestratorParams newBuildOrchestratorParams(@NotNull  Map<String, String> configurationMap
 																													, @NotBlank String              sourceDescr
 																													, @NotNull  AAppContext         appContext) {
-		
+																													
 		final BuildOrchestratorParams allParams =  new BuildOrchestratorParams(
 																													assertNonEmpty(configurationMap), sourceDescr
                                                                          , appContext);
@@ -347,13 +373,13 @@ public class BuildOrchestratorMain {
    */
 	private static File calcConfigurationFile(String      filenameSuffix, List<String> resourcesFolderFromIDE
                                  , @NotNull AAppContext ac) {
-    
+                                 
     String jarPath, cfgFilepath;
     
     String envDetectionMsg = null;
     
     try {
-      
+    
       jarPath = calcJARPath(BuildOrchestratorMain.class);
       
       // Hack for when the program is executed within the IDE :
@@ -361,14 +387,14 @@ public class BuildOrchestratorMain {
       final String suffixFromIDE = File.separator + "target" + File.separator + "classes";
       
       if (Strings.CI.endsWith(jarPath, suffixFromIDE)) {
-        
+      
         // E.g. "C:\whatever\BuildOrchestrator\target\classes".
         
         // : The program is executed within the IDE, or from a test during the build process.
         
         envDetectionMsg = "It is detected that the program is being executed from within the IDE,"
                         + " or from a test during the build process";
-        
+                        
         assertNonNull(resourcesFolderFromIDE, envDetectionMsg + ", so the parameter 'resourcesFolderFromIDE' must be given. Instead, it's null.");
         
         ac.warnUser(NL + envDetectionMsg + ".");
@@ -388,7 +414,7 @@ public class BuildOrchestratorMain {
         ac.outUserLog(NL2T + "Adjusted path of executable : " + dq(jarPath) + ".");
       }
       else {
-        
+      
         envDetectionMsg = "Detected that the program is being executed from a JAR file";
         
         ac.outUserLog(NL2T + envDetectionMsg + "." + NL2T + "Path of executable : " + dq(jarPath) + ".");
@@ -396,7 +422,7 @@ public class BuildOrchestratorMain {
       cfgFilepath = removeExtension(jarPath) + filenameSuffix;
     }
     catch (Exception e) {
-      
+    
       final String msg = "Error " + e.getClass().getSimpleName() + " trying to determine the path of the running JAR to retrieve the configuration file.";
       
       ac.outUserLog(NL2T + msg + NL2T + getFullDescriptionWithRootCause(e));
@@ -405,7 +431,7 @@ public class BuildOrchestratorMain {
       
       cfgFilepath = calcPath(getCurrentFolder()
                                        , BuildOrchestrator.class.getSimpleName() + EXTENSION_SEPARATOR + filenameSuffix);
-      
+                                       
       ac.warnUser(msg + NL2 + "Falling back to configuration file location " + dq(cfgFilepath) + ".");
     }
 		return newValidatedFile(cfgFilepath, true, 3);
@@ -421,7 +447,7 @@ public class BuildOrchestratorMain {
 	 */
 	private static Map<String, String> readConfigurationMap(@NotNull File       configurationFile
 																												, @NotNull AAppContext appContext) {
-		
+																												
 		final String cfgFileCanonicalName = getCanonicalPath(configurationFile);
 		
 		appContext.outUser(NL + "Reading configuration file " + dq(cfgFileCanonicalName) + "...");
@@ -429,7 +455,7 @@ public class BuildOrchestratorMain {
 		final Map<String, String> configurationMap = toMap(readProperties(cfgFileCanonicalName));
 		
 		appContext.outUser("The following " + configurationMap.size() + " parameters were read from the configuration file :" + NL2 + configurationMap);
-  
+		
 		return configurationMap;
 	}
 	
@@ -439,7 +465,7 @@ public class BuildOrchestratorMain {
 	 * @throws UncheckedIOException If there is an I/O error.
 	 */
 	private static void showStartupMessages(@NotNull AAppContext ac) {
-		
+	
 		ac.outUser();
 		ac.outUser("Avvio " + dq(APP_DESCR) + " il " + new Date() + NL);
 		
