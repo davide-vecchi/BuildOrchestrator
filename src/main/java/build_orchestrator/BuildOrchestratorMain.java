@@ -62,10 +62,10 @@ import static org.apache.commons.io.FilenameUtils.removeExtension;
 import static org.apache.commons.lang3.ArrayUtils.isNotEmpty;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.apache.commons.lang3.StringUtils.defaultString;
-import static org.fusesource.jansi.Ansi.Color.BLACK;
-import static org.fusesource.jansi.Ansi.Color.CYAN;
-import static org.fusesource.jansi.Ansi.Color.RED;
-import static org.fusesource.jansi.Ansi.Color.YELLOW;
+import static duser_input_output.ConsoleColor.BLACK;
+import static duser_input_output.ConsoleColor.CYAN;
+import static duser_input_output.ConsoleColor.RED;
+import static duser_input_output.ConsoleColor.YELLOW;
 import dutil.value_holder.ObjectAndDescr;
 
 

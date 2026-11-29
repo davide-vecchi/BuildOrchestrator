@@ -36,3 +36,5 @@
 
 
 ### Internal changes
+
+- Use `duser_input_output.ConsoleColor` instead of Jansi's `Ansi.Color` for the console colours; the module no longer uses Jansi directly.
