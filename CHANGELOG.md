@@ -7,6 +7,8 @@
 
 ### Changed
 
+- Update the `commons-lang3` dependency to its latest version.
+
 - Show the module's version in the start-up messages, in the log titles and in the usage text: the application description now includes the version read through `AAppContext.getVersion`, e.g. `BuildOrchestrator v. 1.2.3 - ...` .
 
 - Update the `dlog` dependency to its latest version.
