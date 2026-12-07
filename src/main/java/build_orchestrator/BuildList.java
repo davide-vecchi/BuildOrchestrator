@@ -26,14 +26,13 @@ import java.nio.charset.Charset;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import static dfile.file.FileUtilities.assertExistingPath;
 import static dfile.file.FileUtilities.assertNonEmpty;
 import static dfile.file.FileUtilities.checkIsExistingFolder;
+import static dfile.file.FileUtilities.getCanonicalPath;
 import static dfile.file.FileUtilities.getCanonicalPathAsDescr;
 import static dutil.list.text.TextListUtilities.listToString;
 import static dutil.number.NumberUtilities.ONE_i;
@@ -239,7 +238,7 @@ class BuildList {
     
     final List<LineWithNumber> rawModuleLines = sectionLines.get(modulesSectionKey);
     
-    final Set<String> seenModulePaths = new HashSet<>();
+    final Map<String, LineWithNumber> seenModulePaths = new HashMap<>();
     
     int listIndex = ZERO_i;
     
@@ -261,8 +260,7 @@ class BuildList {
         
         final String modulePath = pathLineWithNumber.line.stripTrailing();
         
-        seenModulePaths.add(validateModulePath(seenModulePaths, modulePath, pathLineWithNumber.number
-                                             , buildListFileDescr));
+        recordModulePath(seenModulePaths, modulePath, pathLineWithNumber, buildListFileDescr);
         
         // Look for second line (Maven command) :
         
@@ -345,47 +343,59 @@ class BuildList {
   }
   
   /**
-   * Throws if the given {@code modulePath} is {@link TextUtilities#isBlankOrTrimmable blank or trimmable} or if it
-   * exists in the given {@link Set}.
+   * Validates the given module path and records it in the given map, so that a later path resolving to the same
+   * folder can be rejected as a duplicate.
    *
-   * @param modulePaths    The {@link Set} that must be checked to see if the given {@code modulePath} exists in it.<br>
+   * @param modulePaths The map of the module paths already recorded, keyed by their {@link
+   *                    #normalizePathForComparison(String) normalized} form.<br>
    *
-   * @param modulePath     The {@code modulePath} that must be checked to see if it exists in the given {@link Set}.<br>
+   * @param modulePath The module path to validate and record. Must match an existing folder.<br>
    *
-   * @param pathLineNumber The line number of the given {@code modulePath} in its {@link BuildList} file. Only for the
-   *                       error message.<br>Must be positive.<br>
+   * @param pathLineWithNumber The {@link LineWithNumber} containing the given {@code modulePath}.<br>
    *
-   * @param buildListFileDescr Description of the path of the {@link BuildList} file. Only for the error message.
-   *
-   * @return The given {@code modulePath}, {@link #normalizePathForComparison(String) normalized} so that it can be
-   *         compared with the content of the given {@link Set}.
+   * @param buildListFileDescr Description of the path of the {@link BuildList} file. Only for the error message.<br>
    *
    * @throws MissingExternalValueException If the given {@code modulePath} is {@link TextUtilities#isBlankOrTrimmable
-   *                                       blank or trimmable}.
+   *                                       blank or trimmable} or does not exist.<br>
    *
-   * @throws NonUniqueExternalValueException If the given {@code modulePath}, {@link #normalizePathForComparison(String)
-   *                                         normalized}, exists in the given {@link Set}.
+   * @throws InvalidExternalValueException If the given {@code modulePath} represents an existing file instead of a
+   *                                       folder.<br>
+   *
+   * @throws NonUniqueExternalValueException If the given {@code modulePath} resolves to the same folder as a path
+   *                                         already recorded.
    */
-  private static String validateModulePath(@NotNull Set<String> modulePaths,    @NotBlank String modulePath
-                                                  , int         pathLineNumber,           String buildListFileDescr) {
+  private static void recordModulePath(@NotNull  Map<String, LineWithNumber> modulePaths
+                                     , @NotBlank String                      modulePath
+                                     , @NotNull  LineWithNumber               pathLineWithNumber
+                                     , @NotNull  String                       buildListFileDescr) {
     
     if (isBlankOrTrimmable(modulePath)) {
       
-      throw new MissingExternalValueException("Empty module path at line " + pathLineNumber
+      throw new MissingExternalValueException("Empty module path at line " + pathLineWithNumber.number
                                             + " in section " + surround(MODULES_SECTION_NAME, SECTION_NAME_START, SECTION_NAME_END
                                             + " of file " + buildListFileDescr) + " !!!");
     }
-    assertPositive(pathLineNumber);
+    assertPositive(pathLineWithNumber.number);
+    
+    // Assert existence here so that a missing folder stays a MissingExternalValueException (as ModuleBlock
+    // reports it) instead of the UncheckedIOException that canonicalization could raise :
+    
+    assertExistingPath(modulePath, TRUE);
     
     final String normalizedPath = normalizePathForComparison(modulePath);
     
-    if (modulePaths.contains(normalizedPath)) {
+    final LineWithNumber firstLineWithNumber = modulePaths.get(normalizedPath);
+    
+    if (firstLineWithNumber != null) {
       
-      throw new NonUniqueExternalValueException("Duplicate module path " + dq(modulePath) + " at line " + pathLineNumber
-                                              + " in section " + surround(MODULES_SECTION_NAME, SECTION_NAME_START, SECTION_NAME_END
-                                              + " of file " + buildListFileDescr) + ". Each module must have a unique path.");
+      throw new NonUniqueExternalValueException("Duplicate module path " + dq(modulePath) + " at line "
+                                              + pathLineWithNumber.number + " : it resolves to the same folder as the "
+                                              + "module path at line " + firstLineWithNumber.number + " in section "
+                                              + surround(MODULES_SECTION_NAME, SECTION_NAME_START, SECTION_NAME_END
+                                              + " of file " + buildListFileDescr) + " (both resolve to "
+                                              + dq(getCanonicalPath(modulePath)) + "). Each module must have a unique path.");
     }
-    return normalizedPath;
+    modulePaths.put(normalizedPath, pathLineWithNumber);
   }
   
   /**
@@ -686,25 +696,36 @@ class BuildList {
   }
   
   /**
-   * Normalizes a file path for case‑insensitive duplicate detection.
+   * Normalizes a module path for duplicate detection: its
+   * {@link dfile.file.FileUtilities#getCanonicalPath(String) canonical} form, lower-cased on Windows, where the file
+   * system is case-insensitive.<br><br>
+   *
+   * Canonicalization makes different spellings of the same folder compare equal: {@code .} and {@code ..} segments, a
+   * trailing separator, mixed separators, and a junction or symbolic-link alias all resolve to one path.
+   *
+   * @param path The path to normalize. Must be non-blank; callers normally assert that it exists.<br>
+   *
+   * @return The path to use as a key when comparing module paths.
    */
   private static String normalizePathForComparison(@NotBlank String path) {
     
     assertNonBlank(path);
     
+    final String canonicalPath = getCanonicalPath(path);
+    
     final String result;
     
     if (SystemUtils.IS_OS_WINDOWS) {
       
-      // : Windows: case‑insensitive file system :
+      // : Windows: case-insensitive file system :
       
-      result = path.toLowerCase();
+      result = canonicalPath.toLowerCase();
     }
     else {
       
-      // : Unix/Linux/macOS: case‑sensitive file system :
+      // : Unix/Linux/macOS: case-sensitive file system :
       
-      result = path;
+      result = canonicalPath;
     }
     return result;
   }

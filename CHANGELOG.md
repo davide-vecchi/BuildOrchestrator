@@ -36,6 +36,8 @@
 
 ### Fixed
 
+- Duplicate module paths are now detected on their canonical path: the same folder written with `..` segments, a trailing separator, mixed separators, or through a junction / symbolic-link alias is rejected as a duplicate instead of being built twice, and the error names both lines and the resolved path.
+
 
 ### Internal changes
 

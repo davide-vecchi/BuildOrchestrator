@@ -7,6 +7,7 @@ import application.AAppContext;
 import dutil.exception.UserRequestedTermination;
 import dutil.exception.exceptions.InternalErrorException;
 import dutil.exception.exceptions.InvalidExternalValueException;
+import dutil.exception.exceptions.NonUniqueExternalValueException;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.testng.Assert;
@@ -156,6 +157,63 @@ public class BuildOrchestratorTest {
       Assert.assertTrue(expected.getMessage().startsWith(expectedStart)
                         , "Exception " + expected.getClass().getSimpleName() + " was thrown as expected, but its message is:"
                                  + NL2 + expected.getMessage() + NL2 + "while it was expected to start with:" + NL2 + expectedStart + NL);
+    }
+  }
+  
+  /**
+   * Calls {@link #testBuildList(String, AAppContext) testBuildList(*)} passing to it the test ID "06", and expects it to
+   * fail because the two module paths it contains resolve to the same folder despite being written differently.
+   */
+  @Test()
+  public void buildListTest06() throws Exception {
+    
+    try {
+      
+      testBuildList("06", this.appContext);
+      
+      Assert.fail("A " + NonUniqueExternalValueException.class.getSimpleName() + " was expected, instead nothing was thrown.");
+    }
+    catch (NonUniqueExternalValueException expected) {
+      
+      final String expectedStart = "Duplicate module path ";
+      
+      final String expectedDetails = "at line 19 : it resolves to the same folder as the module path at line 16";
+      
+      final String actualMessage = expected.getMessage();
+      
+      Assert.assertTrue(actualMessage.startsWith(expectedStart) && actualMessage.contains(expectedDetails)
+                        , "Exception " + expected.getClass().getSimpleName() + " was thrown as expected, but its message is:"
+                                  + NL2 + actualMessage + NL2 + "while it was expected to start with " + dq(expectedStart)
+                                  + " and to contain " + dq(expectedDetails) + ".");
+    }
+  }
+  
+  /**
+   * Calls {@link #testBuildList(String, AAppContext) testBuildList(*)} passing to it the test ID "07", and expects it to
+   * fail because the two module paths it contains are the same folder written with a trailing separator and with mixed
+   * separators.
+   */
+  @Test()
+  public void buildListTest07() throws Exception {
+    
+    try {
+      
+      testBuildList("07", this.appContext);
+      
+      Assert.fail("A " + NonUniqueExternalValueException.class.getSimpleName() + " was expected, instead nothing was thrown.");
+    }
+    catch (NonUniqueExternalValueException expected) {
+      
+      final String expectedStart = "Duplicate module path ";
+      
+      final String expectedDetails = "at line 19 : it resolves to the same folder as the module path at line 16";
+      
+      final String actualMessage = expected.getMessage();
+      
+      Assert.assertTrue(actualMessage.startsWith(expectedStart) && actualMessage.contains(expectedDetails)
+                        , "Exception " + expected.getClass().getSimpleName() + " was thrown as expected, but its message is:"
+                                  + NL2 + actualMessage + NL2 + "while it was expected to start with " + dq(expectedStart)
+                                  + " and to contain " + dq(expectedDetails) + ".");
     }
   }
   

@@ -1,0 +1,20 @@
+
+# Build List whose two module paths are the same folder with a trailing separator and with mixed separators, for test.
+
+[Initialization]
+
+# Must be present but empty.
+
+[Options]
+
+# Must be present but empty.
+
+[Modules]
+
+# The two blocks below point to the same folder; the first has a trailing separator, the second uses forward slashes.
+
+src\test\resources\
+mvn -version
+
+src/test/resources
+mvn -version
