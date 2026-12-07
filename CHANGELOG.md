@@ -2,7 +2,7 @@
 
 # Changelog
 
-## [2.3.2-SNAPSHOT] - 2026-11-06
+## [2.3.2-SNAPSHOT]
 
 
 ### Changed
