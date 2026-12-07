@@ -44,3 +44,5 @@
 - Use `duser_input_output.ConsoleColor` instead of Jansi's `Ansi.Color` for the console colours; the module no longer uses Jansi directly.
 
 - Dependencies used directly by the sources are now declared explicitly instead of arriving transitively (DLibs-0037): commons-io:commons-io and org.apache.commons:commons-lang3.
+
+- The executable JAR manifest declares `Enable-Native-Access: ALL-UNNAMED` (JDK 24+ native-access handling).
