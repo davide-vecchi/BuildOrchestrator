@@ -42,7 +42,7 @@ function Write-Normal { Write-Host $args[0] -ForegroundColor White }
 
 
 # BuildOrchestrator (BO) version that this script is for
-$BO_VERSION = "2.3.2-SNAPSHOT"
+$BO_VERSION = "2.3.2"
 
 # Dependencies required by BuildOrchestrator (direct + transitive)
 # Format: groupId/artifactId/version
