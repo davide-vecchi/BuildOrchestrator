@@ -140,12 +140,17 @@ A Build List file is made of sections introduced by headers in square brackets:
 
 - **`[Initialization]`** — commands to run before any module is built (e.g. to back up an existing jar). One command per line.
 - **`[Options]`** — optional flags, currently `NoPause` (do not pause between builds).
-- **`[Modules]`** — the modules to build. Each module is a block of 2 or 3 lines:
-  1. the filesystem path of the module's folder (where its `pom.xml` is),
-  2. the build command to run for it (with any arguments),
-  3. *optional* — the destination folder where the module's built artifact must be moved (omit to not move it).
+- **`[Modules]`** — the modules to build, in order. An entry is either:
+  - a module block of 2 or 3 lines:
+    1. the filesystem path of the module's folder (where its `pom.xml` is),
+    2. the build command to run for it (with any arguments),
+    3. *optional* — the destination folder where the module's built artifact must be moved (omit to not move it);
+  - a reference to another Build List, one line: `BuildList: <path>`. The marker is case-insensitive; the rest of the
+    line is the path, absolute or relative to this Build List's folder. `BuildList:` is a reserved prefix: a module
+    folder or destination cannot start with it.
 
-Blocks are separated by at least one blank line. Lines starting with `#` are comments.
+Entries are separated by at least one blank line; a reference is an entry of its own, so it needs the blank line too
+(without it, it would be read as the previous module's destination). Lines starting with `#` are comments.
 
 See `src/main/resources/Build List BuildOrchestrator.TXT` for a working example (it builds BuildOrchestrator itself).
 
