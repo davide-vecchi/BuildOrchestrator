@@ -21,7 +21,15 @@ read -r -p "Press Enter to continue..."
 
 java -jar BuildOrchestrator.jar
 
+BO_EXIT=$?
+if [ "$BO_EXIT" -ne 0 ]; then
+	echo
+	echo "BUILD FAILED : BuildOrchestrator exited with code $BO_EXIT. See its \"Exit code :\" line above."
+fi
+
 read -r -p "Press Enter to exit..."
+
+exit "$BO_EXIT"
 
 # The comment block below is for reference. It will not be executed.
 # ====================================================

@@ -19,6 +19,14 @@ CD /D "%~dp0"
 
     java -Dfile.encoding=UTF-8 -jar BuildOrchestrator.jar
 
+SET "BO_EXIT=%ERRORLEVEL%"
+IF NOT "%BO_EXIT%"=="0" (
+	ECHO.
+	ECHO BUILD FAILED : BuildOrchestrator exited with code %BO_EXIT%. See its "Exit code :" line above.
+	PAUSE
+	EXIT /B %BO_EXIT%
+)
+
 PAUSE
 
 GOTO SkipComment
@@ -69,6 +77,6 @@ same folder as this "BuildOrchestrator.BAT" file.
 
 ====================================================
 
-SkipComment:
+:SkipComment
 
 REM End of BuildOrchestrator launch script.
