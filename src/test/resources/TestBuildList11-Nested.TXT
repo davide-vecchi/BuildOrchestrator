@@ -1,0 +1,13 @@
+# Nested Build List for test 11: it includes the root one back, forming the cycle root -> nested -> root.
+
+[Initialization]
+
+# Must be present but empty.
+
+[Options]
+
+# Must be present but empty.
+
+[Modules]
+
+BuildList: TestBuildList11-BuildList.TXT

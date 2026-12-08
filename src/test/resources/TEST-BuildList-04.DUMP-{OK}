@@ -4,7 +4,7 @@ BuildList {
 
 	doPause=false
 
-	moduleBlocks=ArrayList:
+	entries=ArrayList:
 
 		ModuleBlock[modulePath=., mvnCommand=mvn clean install, executableDestPath=null]
 

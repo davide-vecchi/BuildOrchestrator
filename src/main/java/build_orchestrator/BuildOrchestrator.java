@@ -123,13 +123,19 @@ public final class BuildOrchestrator {
 	 */
 	@SuppressWarnings("FieldMayBeStatic")
 	private final boolean breakOnInitCommandFailure = true;
+	
+	/**
+	 * Whether the artifact's Maven repo folder must be emptied before writing it. Currently always {@code false}.
+	 */
+	@SuppressWarnings("FieldMayBeStatic")
+	private final boolean emptyArtifactRepoFolder = false;
   
   /**
    * The {@link Journal} for this {@link #run() execution}.
    */
   @Getter
   private Journal journal;
-	
+  
 	/**
 	 * The {@link AAppContext application context}.
 	 */
@@ -144,7 +150,7 @@ public final class BuildOrchestrator {
    */
   public static BuildOrchestrator newInstance(@NotNull BuildOrchestratorParams params
                                             , @NotNull File                    buildListFile) {
-    
+                                            
     return new BuildOrchestrator(params, buildListFile);
   }
   
@@ -169,158 +175,185 @@ public final class BuildOrchestrator {
 	 */
 	public void run() throws InterruptedException, UserRequestedTermination {
 		
-    this.journal = Journal.newInstance();
-    
+		this.journal = Journal.newInstance();
+		
 		this.buildList = newBuildList(this.buildListFile, (AAppContext) this.appContext);
 		
-    this.journal.setBuildListFile(this.buildListFile);
-    
-		// Issue the initialization commands (one by one, so they won't share shell state with each other;
-		// this is the meaning of the note, found around in the code and in text files of this module,
-		// warning that issuing initialization commands is not implemented yet; it actually kind of is,
-		// but with this limitation) :
+		this.journal.setBuildListFile(this.buildListFile);
 		
-		issueInitCommands();
+		this.journal.setIncludedBuildListFiles(this.buildList.getIncludedBuildListFiles());
 		
-		// Loop over the entries in the Modules section of the Build List, and for each one execute its Maven command :
+		// Execute the Build List tree: the plan is already flat, with the Initialization Commands of each nested Build
+		// List placed right before its first module :
 		
-		buildAndDeployModules(false);
+		executePlan();
 		
 		this.appContext.outUserLog(NL2 + DASH80 + NL2 + "Execution journal:" + NL2 + this.journal + NL2 + DASH80);
 	}
 	
+	
 	/**
-	 * Loops over the entries in the {@link BuildList#getModuleBlocks() Modules section} of the {@link #buildList Build
-	 * List}, and for each one executes its {@link BuildList.ModuleBlock#mvnCommand Maven command}.
-   *
-   * @param emptyArtifactRepoFolder Whether the artifact's Maven repo folder must be emptied before writing it.
+	 * Executes the {@link BuildList#getExecutionPlan() execution plan} of the {@link #buildList Build List}, one step at
+	 * a time: each Initialization Command is issued, and each module is built and possibly deployed.
+	 *
+	 * @throws UserRequestedTermination If the user aborts while a command is pausing.
 	 */
-	private void buildAndDeployModules(boolean emptyArtifactRepoFolder) throws InterruptedException, UserRequestedTermination {
+	private void executePlan() throws InterruptedException, UserRequestedTermination {
 		
-		for (final BuildList.ModuleBlock moduleBlock : this.buildList.getModuleBlocks()) {
+		for (final BuildList.ExecutionStep step : this.buildList.getExecutionPlan()) {
 			
-			final File pomFolder = new File(getCanonicalPath(moduleBlock.modulePath()));
+			if (step instanceof BuildList.InitCommandStep initCommandStep) {
+				
+				issueInitCommand(initCommandStep);
+			}
+			else if (step instanceof BuildList.ModuleStep moduleStep) {
+				
+				buildAndDeployModule(moduleStep);
+			}
+		}
+	}
+	
+	
+	/**
+	 * Loops over the entries in the {@link BuildList#getEntries() Modules section} of the {@link #buildList Build List},
+	 * and for each {@link BuildList.ModuleStep module step} of the {@link BuildList#getExecutionPlan() execution plan}
+	 * executes its {@link BuildList.ModuleBlock#mvnCommand Maven command}.
+	 *
+	 * @param step The module step to execute. Its {@link BuildList.ModuleStep#doPause() doPause} is {@code false} when
+	 *             any Build List in the module's inclusion chain specifies {@code NoPause}.<br>
+	 *
+	 * @throws UserRequestedTermination If the user aborts while a command is pausing.
+	 */
+	private void buildAndDeployModule(@NotNull BuildList.ModuleStep step) throws InterruptedException, UserRequestedTermination {
+		
+		final BuildList.ModuleBlock moduleBlock = step.moduleBlock();
+		
+		final File pomFolder = new File(getCanonicalPath(moduleBlock.modulePath()));
+		
+		this.appContext.outUser(NL + DASH80 + NL2 + "Building module in folder " + dq(pomFolder.getPath())
+														+ (step.fromNestedBuildList()
+														   ? " from Build List " + getCanonicalPathAsDescr(step.sourceBuildListFile())
+														   : EMPTY)
+														+ " ...");
+														
+		final List<String> args = parseNotWithinDelimiters(moduleBlock.mvnCommand(), SPACEChar
+																										                                     , DQChar);
+		final TwoObjects<String, String> mvnCmds = calcMvnCmd(args);
+		
+		final String mvnExecPath = mvnCmds.o2;
+		
+		final String mvnCmd =      mvnCmds.o1;
+		
+		String mvnCmdWithPath = calcPath(assertNonBlank(mvnExecPath), assertNonBlank(mvnCmd));
+		
+		// Calculate the artifact's Maven info (id, group id etc.) :
+		
+		final String pomFilepath = assertExistingPath(calcPath(pomFolder.getPath(), "pom.xml")
+																												 , FALSE);
+																												 
+		final MavenArtifactInfo mvnArtifactInfo = calcMavenArtifactInfo(pomFilepath, this.appContext.devLog);
+		
+		// TODO If the Build List specifies a deployment path, validate that the Maven artifact info contain the executable artifact name.
+		
+		// Empty the folder in the local Maven repo where the build will create the jar (e.g.
+		// ".m2\repository\DJavaLibraries\DLog\") :
+		
+		final ObjectAndDescr<File> mvnRepoArtifactFolder = calcMvnRepoArtifactFolder(mvnArtifactInfo.mvnGroupId()
+																																														 , mvnArtifactInfo.mvnArtifactId()
+																								 , true);
+		if (mvnRepoArtifactFolder.description != null) {
 			
-			this.appContext.outUser(NL + DASH80 + NL2 + "Building module in folder " + dq(pomFolder.getPath()) + " ...");
+			this.appContext.warnUser(NL + mvnRepoArtifactFolder.description);
+		}
+		if (this.emptyArtifactRepoFolder) {
 			
-			final List<String> args = parseNotWithinDelimiters(moduleBlock.mvnCommand(), SPACEChar
-																											                                     , DQChar);
-      final TwoObjects<String, String> mvnCmds = calcMvnCmd(args);
-      
-      final String mvnExecPath = mvnCmds.o2;
-      
-      final String mvnCmd =      mvnCmds.o1;
-      
-			String mvnCmdWithPath = calcPath(assertNonBlank(mvnExecPath), assertNonBlank(mvnCmd));
-      
-      // Calculate the artifact's Maven info (id, group id etc.) :
-      
-      final String pomFilepath = assertExistingPath(calcPath(pomFolder.getPath(), "pom.xml")
-                                                           , FALSE);
-      
-      final MavenArtifactInfo mvnArtifactInfo = calcMavenArtifactInfo(pomFilepath, this.appContext.devLog);
-      
-      // TODO If the Build List specifies a deployment path, validate that the Maven artifact info contain the executable artifact name.
-      
-      // Empty the folder in the local Maven repo where the build will create the jar (e.g.
-      // ".m2\repository\DJavaLibraries\DLog\") :
-      
-      final ObjectAndDescr<File> mvnRepoArtifactFolder = calcMvnRepoArtifactFolder(mvnArtifactInfo.mvnGroupId()
-                                                                                 , mvnArtifactInfo.mvnArtifactId()
-                                                                 , true);
-      if (mvnRepoArtifactFolder.description != null) {
-      
-        this.appContext.warnUser(NL + mvnRepoArtifactFolder.description);
-      }
-      if (emptyArtifactRepoFolder) {
-      
-        emptyFolder(getCanonicalPath(mvnRepoArtifactFolder.object), NL + "Emptying artifact's Maven repo folder ");
-      }
-      // Run the command to build :
-      
-			final OrchestratorCommandOutcome cmdResult = runOrchestratorCommand(
-                                                           pomFolder, mvnCmdWithPath, true
-                                                , this.buildList.getDoPause().booleanValue()
-                                                , args.subList(ONE_i, args.size()).toArray(new String[ZERO_i]));
-      if (cmdResult.exitValue == ZERO_i) {
+			emptyFolder(getCanonicalPath(mvnRepoArtifactFolder.object), NL + "Emptying artifact's Maven repo folder ");
+		}
+		// Run the command to build :
+		
+		final OrchestratorCommandOutcome cmdResult = runOrchestratorCommand(pomFolder, mvnCmdWithPath, true
+																			, step.doPause()
+																			, step.sourceBuildListFile()
+																			, args.subList(ONE_i, args.size()).toArray(new String[ZERO_i]));
+		if (cmdResult.exitValue == ZERO_i) {
+			
+			// : The build command succeeded.
+			
+			assertNull(cmdResult.exception);
+			
+			this.appContext.outUser(  NL + "Build successful.");
+			
+			this.appContext.outDevLog(NL + "The exit code of command :" + NL2T + cmdResult.commandLine + NL + "was " + cmdResult.exitValue + " .");
+			
+			if (moduleBlock.executableDestPath() != null) {
 				
-				// : The build command succeeded.
+				// : The module has an executable artifact destination path specified, so move the artifact there) :
 				
-				assertNull(cmdResult.exception);
-        
-        this.appContext.outUser(  NL + "Build successful.");
-        
-        this.appContext.outDevLog(NL + "The exit code of command :" + NL2T + cmdResult.commandLine + NL + "was " + cmdResult.exitValue + " .");
+				final String msg = NL + "Deployment from " + dq(pomFolder.getPath()) + " : ";
 				
-				if (moduleBlock.executableDestPath() != null) {
-          
-          // : The module has an executable artifact destination path specified, so move the artifact there) :
-            
-          final String msg = NL + "Deployment from " + dq(pomFolder.getPath()) + " : ";
-          
-          // Perform the deployment :
-          
-          final BuiltArtifactDeploymentResult deploymentResult = deployBuiltModule(moduleBlock, mvnArtifactInfo);
-          
-          if (deploymentResult.failure() == null) {
-            
-            // : The deployment succeeded.
-            
-            this.appContext.outUser(msg + "successful." + NL2 + deploymentResult.journalEntry.operationDescr);
-            
-            this.appContext.outDevLog("Deployment info :" + NL2T + deploymentResult);
-          }
-          else {
-            
-            // : The deployment failed.
-            
-            if (deploymentResult.failure().o2 != null) {
-              
-              throw calcUnchecked(deploymentResult.failure().o2);
-            }
-            throw new UncheckedIOException(new IOException(msg + "failed :" + NL2T + deploymentResult.failure()));
-          }
-        }
-        else {
-          
-          // : The module does not have an executable artifact destination path specified.
-          
-          this.appContext.outUser("No deployment attempted for the module because it does not have an executable artifact destination path specified in the Build List.");
-        }
+				// Perform the deployment :
+				
+				final BuiltArtifactDeploymentResult deploymentResult = deployBuiltModule(step, mvnArtifactInfo);
+				
+				if (deploymentResult.failure() == null) {
+					
+					// : The deployment succeeded.
+					
+					this.appContext.outUser(msg + "successful." + NL2 + deploymentResult.journalEntry.operationDescr);
+					
+					this.appContext.outDevLog("Deployment info :" + NL2T + deploymentResult);
+				}
+				else {
+					
+					// : The deployment failed.
+					
+					if (deploymentResult.failure().o2 != null) {
+						
+						throw calcUnchecked(deploymentResult.failure().o2);
+					}
+					throw new UncheckedIOException(new IOException(msg + "failed :" + NL2T + deploymentResult.failure()));
+				}
 			}
 			else {
 				
-        // : The build command failed.
-        
-				final String errMsg = "Build command " + dq(mvnCmdWithPath) + " failed: " + cmdResult.exception + " (exit code " + cmdResult.exitValue + ").";
+				// : The module does not have an executable artifact destination path specified.
 				
-				this.appContext.errUser(errMsg);
-				
-        if (cmdResult.exception != null) {
-				
-          throw calcUnchecked(cmdResult.exception);
-        }
-        throw new ExternalValueException("Error " + cmdResult.exitValue + " returned from command :" + NL2T + cmdResult.commandLine + NL2 + "executed from folder " + dq(moduleBlock.modulePath()) + ". Error code " + cmdResult.exitValue + " instead of " + ZERO_i + " .");
+				this.appContext.outUser("No deployment attempted for the module because it does not have an executable artifact destination path specified in the Build List.");
 			}
+		}
+		else {
+			
+			// : The build command failed.
+			
+			final String errMsg = "Build command " + dq(mvnCmdWithPath) + " failed: " + cmdResult.exception + " (exit code " + cmdResult.exitValue + ").";
+			
+			this.appContext.errUser(errMsg);
+			
+			if (cmdResult.exception != null) {
+				
+				throw calcUnchecked(cmdResult.exception);
+			}
+			throw new ExternalValueException("Error " + cmdResult.exitValue + " returned from command :" + NL2T + cmdResult.commandLine + NL2 + "executed from folder " + dq(moduleBlock.modulePath()) + ". Error code " + cmdResult.exitValue + " instead of " + ZERO_i + " .");
 		}
 	}
   
   /**
-   * Moves the artifact that was built for the given {@code moduleBlock} to the artifact destination folder specified in
-   * the {@link #buildList} for that module.
+   * Moves the artifact that was built for the given {@code step} to the artifact destination folder specified in the
+   * {@link #buildList} for that module.
    *
-   * @param moduleBlock The {@link BuildList.ModuleBlock} specifying the build info for the given {@code moduleBlock}.<br>
+   * @param step The {@link BuildList.ModuleStep} containing the {@link BuildList.ModuleBlock} with the build and
+   *             deployment info, and the Build List file it comes from.<br>
    *
    * @param mvnArtifactInfo {@link MavenArtifactInfo Info} on the artifact to deploy (artifact id, group id etc.).
    *
    * @return A {@link BuiltArtifactDeploymentResult} describing whether and how the deployment succeeded or failed.
    */
-  @NotNull BuiltArtifactDeploymentResult deployBuiltModule(@NotNull BuildList.ModuleBlock moduleBlock
+  @NotNull BuiltArtifactDeploymentResult deployBuiltModule(@NotNull BuildList.ModuleStep step
                                                          , @NotNull MavenArtifactInfo     mvnArtifactInfo) {
+                                                         
+    this.appContext.warnUser(  NL + "Starting deployment to folder " + dq(getCanonicalPath(step.moduleBlock().executableDestPath())) + " ...");
     
-    this.appContext.warnUser(  NL + "Starting deployment to folder " + dq(getCanonicalPath(moduleBlock.executableDestPath())) + " ...");
-    
-    final BuiltArtifactDeploymentResult deploymentResult = moveBuiltArtifact(mvnArtifactInfo, moduleBlock);
+    final BuiltArtifactDeploymentResult deploymentResult = moveBuiltArtifact(mvnArtifactInfo, step);
     
     this.journal.addEntry(deploymentResult.journalEntry);
     
@@ -383,7 +416,7 @@ public final class BuildOrchestrator {
     final String mvnRepoArtifactFolder = calcPath(mvnRepoFolder
                                                             , calcMvnRepoGroupIdFolder(mvnGroupId)
                                                             , assertNonBlankNorTrimmable(mvnArtifactId));
-    
+                                                            
     result.object = new File(mvnRepoArtifactFolder);
     
     if (result.object.exists()) {
@@ -435,7 +468,9 @@ public final class BuildOrchestrator {
    *         o2} is {@code null}.
    */
   private @NotNull BuiltArtifactDeploymentResult moveBuiltArtifact(@NotNull MavenArtifactInfo     mvnInfo
-                                                                 , @NotNull BuildList.ModuleBlock moduleBlock) {
+                                                                 , @NotNull BuildList.ModuleStep step) {
+                                                                 
+    final BuildList.ModuleBlock moduleBlock = step.moduleBlock();
     
     final String mvnRepoFolder = assertExistingPath( this.params.mavenRepoFolder.value, true);
     
@@ -455,7 +490,7 @@ public final class BuildOrchestrator {
                                              , builtArtifactExtension)  // %MavenRepoFolder%\DBuildTools\BuildOrchestrator\1.0-SNAPSHOT\BuildOrchestrator-1.0-SNAPSHOT
                                        + DASH + mvnInfo.executableArtifactName()  // -jar-with-dependencies
                                        + builtArtifactExtension;                  // .jar
-    
+                                       
     final File runnableJar = new File(runnableJarFilepath);
     
     final String jarCreationPath = getCanonicalPath(nonRunnableJar.getParentFile());
@@ -516,7 +551,7 @@ public final class BuildOrchestrator {
           
           final String destArtifactFileName = mvnInfo.mvnArtifactId() + EXTENSION_SEPARATOR
                                                                       + getExtension(runnableJar.getName());
-          
+                                                                      
           final File destArtifactFile = new File(calcPath(moduleBlock.executableDestPath()
                                                                               , destArtifactFileName));
           if (destArtifactFile.exists()) {
@@ -536,8 +571,8 @@ public final class BuildOrchestrator {
                              + NL2 + "has been moved to folder"      + NL2T + dq(moduleBlock.executableDestPath())
                              + NL2 + "and renamed to "               + NL2T + dq(destArtifactFile.getName())
                              + NL  + "."                             + NL2  +           deploymentInfoDescr
-                    , runnableJar.getParentFile(), null));
-          
+                    , runnableJar.getParentFile(), null, step.sourceBuildListFile()));
+                    
           this.appContext.outUserLog(result.journalEntry.operationDescr);
         }
         else {
@@ -551,7 +586,7 @@ public final class BuildOrchestrator {
                                                 "The artifact " + runnableJar.getName()
                                                                + " that should have been built has not been moved to folder " + dq(jarCreationPath)
                                                                + " because it was not found." + NL2 + deploymentInfoDescr
-                                                , runnableJar.getParentFile(), null));
+                                                 , runnableJar.getParentFile(), null, step.sourceBuildListFile()));
         }
       }
       else {
@@ -565,7 +600,7 @@ public final class BuildOrchestrator {
                                                             "The destination folder " + dq(jarCreationPath)
                                                                              + " where the built artifact should have been moved does not exist, so no file was moved."
                                                                              + NL2 + deploymentInfoDescr
-                                                            , runnableJar.getParentFile(), null));
+                                                             , runnableJar.getParentFile(), null, step.sourceBuildListFile()));
       }
     }
     catch (Exception e) {
@@ -579,7 +614,7 @@ public final class BuildOrchestrator {
                                                           getShortDescriptionWithRootCause(e)
                                                                          + " (see logs for details) occurred during the requested deployment of artifact "
                                                                          + getCanonicalPathAsDescr(runnableJar) + "." + NL2 + deploymentInfoDescr
-                                                          , runnableJar.getParentFile(), null));
+                                                           , runnableJar.getParentFile(), null, step.sourceBuildListFile()));
     }
     return result;
   }
@@ -599,7 +634,7 @@ public final class BuildOrchestrator {
     
     final String mvnExecPath = assertExistingPath(calcPath(this.params.mavenFolder.value, "bin")
                                                             , TRUE);
-    
+                                                            
     if (SystemUtils.IS_OS_WINDOWS && isEmpty(getExtension(mvnCmd))) {
       
       // We are on Windows and in the Module declaration 'mvn' appears without extension, so try to add one :
@@ -618,40 +653,49 @@ public final class BuildOrchestrator {
     }
     return new TwoObjects<>(mvnCmd, mvnExecPath);
   }
-	
+  
 	/**
-	 * {@link #runOrchestratorCommand Issues} the {@link BuildList#getInitCommands() Initialization Commands}.
+	 * {@link #runOrchestratorCommand Issues} one {@link BuildList.InitCommandStep Initialization Command}.<br><br>
+	 *
+	 * Commands are issued one by one, so they won't share shell state with each other; this is the meaning of the note,
+	 * found around in the code and in text files of this module, warning that issuing initialization commands is not
+	 * implemented yet; it actually kind of is, but with this limitation.
+	 *
+	 * @param step The {@link BuildList.InitCommandStep step} containing the command to issue, the Build List it comes
+	 *             from and whether to pause after issuing it.<br>
+	 *
+	 * @throws UserRequestedTermination If {@code step} requires a pause and the user responds to the pausing question
+	 *                                  with {@code A} (for Abort).
 	 */
-	private void issueInitCommands() throws InterruptedException, UserRequestedTermination {
+	private void issueInitCommand(@NotNull BuildList.InitCommandStep step) throws InterruptedException, UserRequestedTermination {
 		
 		this.appContext.outUser();
 		
-		for (final String initCommand : this.buildList.getInitCommands()) {
-      
-      final List<String> commandWithArgs = parseNotWithinDelimiters(initCommand, SPACEChar, DQChar);
-      
-      final OrchestratorCommandOutcome cmdResult = runOrchestratorCommand(
-                             null, commandWithArgs.getFirst(), false
-                          , this.buildList.getDoPause().booleanValue()
-                          , commandWithArgs.subList(ONE_i, commandWithArgs.size()).toArray(new String[ZERO_i]));
+		final String initCommand = step.command();
+		
+		final List<String> commandWithArgs = parseNotWithinDelimiters(initCommand, SPACEChar, DQChar);
+		
+		final OrchestratorCommandOutcome cmdResult = runOrchestratorCommand(
+												 null, commandWithArgs.getFirst(), false
+											 , step.doPause()
+											 , step.sourceBuildListFile()
+											 , commandWithArgs.subList(ONE_i, commandWithArgs.size()).toArray(new String[ZERO_i]));
+		if (cmdResult.exitValue != ZERO_i) {
 			
-			if (cmdResult.exitValue != ZERO_i) {
+			final String errMsg = "Initialization command :" + NL2T + TAB + initCommand + NL2 + " failed: " + cmdResult.exception + " (exit code " + cmdResult.exitValue + ").";
+			
+			this.appContext.errUser(errMsg);
+			
+			if (this.breakOnInitCommandFailure) {
 				
-				final String errMsg = "Initialization command :" + NL2T + TAB + initCommand + NL2 + " failed: " + cmdResult.exception + " (exit code " + cmdResult.exitValue + ").";
-				
-				this.appContext.errUser(errMsg);
-				
-				if (this.breakOnInitCommandFailure) {
-					
-					throw new ExternalProcessException(errMsg);
-				}
+				throw new ExternalProcessException(errMsg);
 			}
-			else {
-				
-				assertNull(cmdResult.exception);
-			}
-      this.journal.addIssuedInitCommand(initCommand, cmdResult);
 		}
+		else {
+			
+			assertNull(cmdResult.exception);
+		}
+		this.journal.addIssuedInitCommand(initCommand, cmdResult);
 	}
 	
 	/**
@@ -672,7 +716,10 @@ public final class BuildOrchestrator {
    *                       matter what.<br>
    *
    * @param doPause If {@code true}, after {@link OSUtilities#runCommand executing} the {@code command}, {@link IOUtilities#askValue
-   *                waits} for the Enter key to be pressed.
+   *                waits} for the Enter key to be pressed.<br>
+	 *
+	 * @param sourceBuildListFile The Build List file the given {@code command} comes from; it is recorded in the {@link
+	 *                            Journal.Entry} created for the command.
 	 *
 	 * @return An {@link OrchestratorCommandOutcome} describing the outcome of running the {@code command}.
    *
@@ -684,11 +731,12 @@ public final class BuildOrchestrator {
                                                                    , @NotBlank String     command
                                                                              , boolean    canRunInScript
                                                                              , boolean    doPause
+                                                                   , @NotNull  File       sourceBuildListFile
                                                                              , String ... args) throws InterruptedException, UserRequestedTermination {
     final Journal.Entry resultJournalEntry;
     int                 resultExitValue;
     Exception           resultException;
-		
+    
 		this.appContext.outUser(NL + "Command: " + dq(command) + "; args: " + asList(args) + NL);
     
     // : Run the command :
@@ -699,10 +747,10 @@ public final class BuildOrchestrator {
     
     final Function<String, String> adjustForLog = this.params.captureBuildOutput.value.booleanValue() ?
                                            text -> this.appContext.userIO.screenToPlain(text) : null;
-    
+                                           
     final Function<String, String> outToUser =    this.params.showCapturedOutput.value.booleanValue() ?
                                            text -> this.appContext.outAsIsChars(ONE_i, text + NL)   : null;
-    
+                                           
     final List<String> runInScriptIfWin =  canRunInScript && SystemUtils.IS_OS_WINDOWS
                                                                    && this.params.runInScriptIfWin.values != null ?
       valueIf(this.params.runInScriptIfWin.values.stream()
@@ -716,7 +764,7 @@ public final class BuildOrchestrator {
                     , adjustForLog,              outToUser
                                         , runInScriptIfWin,                 null
                                , args);
-      
+                               
       resultExitValue = cmdOutcome.exitValue();
       
       resultException = null;
@@ -740,7 +788,7 @@ public final class BuildOrchestrator {
     assertDifferentNullness(cmdOutcome, resultException
                              , "Either runCommand(*) returns (in which case cmdOutcome will be not null and resultException null),"
                                              , NL , "or it throws (in which case cmdOutcome will be null and resultException not null).");
-    
+                                             
     final String knownCommandLine = assertNonBlank(
 cmdOutcome != null ? cmdOutcome.commandLine()
                            : command + SPACE + listToString(asList(args), EMPTY, EMPTY
@@ -779,8 +827,8 @@ cmdOutcome != null ? cmdOutcome.commandLine()
       this.appContext.doPause(CANCEL_CHARS);
     }
     resultJournalEntry = this.journal.addEntry(Journal.Entry.newInstance(knownCommandLine, folder
-                                                                                  , L(timeMs)));
-		
+                                                                                  , L(timeMs), sourceBuildListFile));
+                                                                                  
 		return new OrchestratorCommandOutcome(knownCommandLine,assertNonNull(resultJournalEntry)
                                         , resultExitValue,              resultException);
 	}
@@ -829,7 +877,7 @@ cmdOutcome != null ? cmdOutcome.commandLine()
    */
   record OrchestratorCommandOutcome(@NotBlank String    commandLine, @NotNull Journal.Entry journalEntry, int exitValue
                                             , Exception exception) {}
-  
+                                            
   /**
    * The result of the operation of deploying a module.
    *
@@ -846,5 +894,5 @@ cmdOutcome != null ? cmdOutcome.commandLine()
   record BuiltArtifactDeploymentResult(         TwoObjects<String, String>    jarFilepaths
                                               , TwoObjects<String, Exception> failure
                                      , @NotNull Journal.Entry                 journalEntry) {}
-
+                                     
 }

@@ -1,0 +1,14 @@
+# Nested Build List for test 08: it specifies NoPause and builds a module that the including list builds too.
+
+[Initialization]
+
+cmd.exe /c echo nested-initialization
+
+[Options]
+
+NoPause
+
+[Modules]
+
+.
+mvn -version

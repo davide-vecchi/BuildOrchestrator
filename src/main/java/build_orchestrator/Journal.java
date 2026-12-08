@@ -39,6 +39,13 @@ public class Journal {
   private File buildListFile;
   
   /**
+   * The files of all the Build Lists included, directly or transitively, by the {@link #buildListFile root Build
+   * List}, in inclusion order. Empty when the root Build List includes none.
+   */
+  @Getter @Setter
+  private List<File> includedBuildListFiles;
+  
+  /**
    * Each entry represents an {@link BuildOrchestrator#issueInitCommands() issued Initialization Command} and its
    * outcome.
    * <ul><li>{@link TwoObjects#o1 o1} is the full text of the issued command.</li>
@@ -71,6 +78,8 @@ public class Journal {
    * @param buildListFile {@link #buildListFile}.
    */
   protected Journal() {
+    
+    this.includedBuildListFiles = new ArrayList<>();
     
     this.issuedInitCommands = new ArrayList<>();
     
@@ -129,31 +138,47 @@ public class Journal {
     final Long durationMs;
     
     /**
+     * The Build List file the {@link #operationDescr operation} comes from: the module's Build List, which is a nested
+     * one when the module is built through a {@code BuildList:} reference. May be {@code null} when the operation is
+     * not about a module of a Build List.
+     */
+    final File buildListFile;
+    
+    /**
      * The time at which this {@link Entry} has been created.
      */
     final Date createdAt;
     
     
     /**
-     * @param buildCommand {@link #operationDescr}.<br>
+     * @param operationDescr {@link #operationDescr}.<br>
+     *
      * @param sourceFolder {@link #sourceFolder}.<br>
-     * @param durationMs   {@link #durationMs}.
+     *
+     * @param durationMs {@link #durationMs}.<br>
+     *
+     * @param buildListFile {@link #buildListFile}.
      *
      * @return A new {@link Entry} created with the given params.
      */
-    public static Entry newInstance(@NotBlank String operationDescr, File sourceFolder, Long durationMs) {
-      
-      return new Entry(operationDescr, sourceFolder, durationMs);
+    public static Entry newInstance(@NotBlank String operationDescr, File sourceFolder, Long durationMs
+                                  , File buildListFile) {
+                                  
+      return new Entry(operationDescr, sourceFolder, durationMs, buildListFile);
     }
     
     /**
      * Constructor.
      *
      * @param operationDescr {@link #operationDescr}.<br>
-     * @param sourceFolder   {@link #sourceFolder}.<br>
-     * @param durationMs     {@link #durationMs}.
+     *
+     * @param sourceFolder {@link #sourceFolder}.<br>
+     *
+     * @param durationMs {@link #durationMs}.<br>
+     *
+     * @param buildListFile {@link #buildListFile}.
      */
-    protected Entry(@NotBlank String operationDescr, File sourceFolder, Long durationMs) {
+    protected Entry(@NotBlank String operationDescr, File sourceFolder, Long durationMs, File buildListFile) {
       
       this.operationDescr = assertNonBlank(operationDescr);
       
@@ -161,9 +186,11 @@ public class Journal {
       
       this.durationMs =                            durationMs;
       
+      this.buildListFile =                         buildListFile;
+      
       this.createdAt =                             new Date();
     }
-
+    
   }
   
 }

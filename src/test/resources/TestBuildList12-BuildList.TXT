@@ -1,0 +1,15 @@
+# Build List for test 12: it references the same nested Build List twice, which must be rejected.
+
+[Initialization]
+
+# Must be present but empty.
+
+[Options]
+
+# Must be present but empty.
+
+[Modules]
+
+BuildList: TestBuildList12-Nested.TXT
+
+BuildList: TestBuildList12-Nested.TXT

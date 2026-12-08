@@ -152,6 +152,20 @@ A Build List file is made of sections introduced by headers in square brackets:
 Entries are separated by at least one blank line; a reference is an entry of its own, so it needs the blank line too
 (without it, it would be read as the previous module's destination). Lines starting with `#` are comments.
 
+### Nested Build Lists
+
+A reference expands the other Build List in place: its modules are built at the point of the reference, mixed with this
+list's own modules in any order, and its `[Initialization]` commands run immediately before its first module.
+
+- The referenced file is a complete Build List — all three sections, validated like any other — and the module paths
+  must be unique inside it. The same module may appear in different lists: it is then built once per list, as intended.
+- `[Options]` apply to the list that sets them and, transitively, to the lists it includes. A setting already made by a
+  list higher up wins, so a nested `NoPause` matters only when no including list sets it.
+- The same Build List can be referenced only once per list, and a list can never include itself directly or through
+  another list: duplicates and cycles are rejected.
+- Errors name the inclusion chain and the position inside each file, e.g. `parent.TXT:12 -> child.TXT:5: ...`; a
+  missing referenced file and a referenced file that is not a valid Build List are both reported there.
+
 See `src/main/resources/Build List BuildOrchestrator.TXT` for a working example (it builds BuildOrchestrator itself).
 
 ## Scripts in this repository

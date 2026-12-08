@@ -1,0 +1,29 @@
+BuildList {
+
+	initCommands=ArrayList:
+
+		cmd.exe /c echo root-initialization
+
+	doPause=true
+
+	entries=ArrayList:
+
+		ModuleBlock[modulePath=., mvnCommand=mvn clean install, executableDestPath=null]
+
+		NestedBuildListEntry[buildListFile=TestBuildList08-Nested.TXT, buildList=BuildList {
+
+			initCommands=ArrayList:
+
+				cmd.exe /c echo nested-initialization
+
+			doPause=false
+
+			entries=ArrayList:
+
+				ModuleBlock[modulePath=., mvnCommand=mvn -version, executableDestPath=null]
+
+		}]
+
+		ModuleBlock[modulePath=src\test\resources, mvnCommand=mvn clean install, executableDestPath=null]
+
+}

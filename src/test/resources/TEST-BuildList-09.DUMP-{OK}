@@ -1,0 +1,33 @@
+BuildList {
+
+	initCommands=ArrayList:
+
+	doPause=false
+
+	entries=ArrayList:
+
+		NestedBuildListEntry[buildListFile=TestBuildList09-Middle.TXT, buildList=BuildList {
+
+			initCommands=ArrayList:
+
+			doPause=false
+
+			entries=ArrayList:
+
+				ModuleBlock[modulePath=., mvnCommand=mvn -version, executableDestPath=null]
+
+				NestedBuildListEntry[buildListFile=TestBuildList09-Leaf.TXT, buildList=BuildList {
+
+					initCommands=ArrayList:
+
+					doPause=true
+
+					entries=ArrayList:
+
+						ModuleBlock[modulePath=., mvnCommand=mvn -version, executableDestPath=null]
+
+				}]
+
+		}]
+
+}

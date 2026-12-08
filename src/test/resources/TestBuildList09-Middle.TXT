@@ -1,0 +1,16 @@
+# Middle Build List for test 09: it also specifies NoPause, which has no effect because the including list does.
+
+[Initialization]
+
+# Must be present but empty.
+
+[Options]
+
+NoPause
+
+[Modules]
+
+.
+mvn -version
+
+BuildList: TestBuildList09-Leaf.TXT

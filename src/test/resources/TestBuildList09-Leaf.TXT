@@ -1,0 +1,14 @@
+# Leaf Build List for test 09: it specifies no option, so it inherits NoPause from the including lists.
+
+[Initialization]
+
+# Must be present but empty.
+
+[Options]
+
+# Must be present but empty.
+
+[Modules]
+
+.
+mvn -version

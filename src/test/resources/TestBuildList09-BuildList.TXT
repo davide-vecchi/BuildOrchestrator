@@ -1,0 +1,13 @@
+# Root Build List for test 09: it only includes a nested Build List, and specifies NoPause.
+
+[Initialization]
+
+# Must be present but empty.
+
+[Options]
+
+NoPause
+
+[Modules]
+
+BuildList: TestBuildList09-Middle.TXT

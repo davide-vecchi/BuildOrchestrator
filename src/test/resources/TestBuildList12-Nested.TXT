@@ -1,0 +1,14 @@
+# Nested Build List for test 12: it is valid, so the duplicate reference is the only error.
+
+[Initialization]
+
+# Must be present but empty.
+
+[Options]
+
+# Must be present but empty.
+
+[Modules]
+
+.
+mvn -version

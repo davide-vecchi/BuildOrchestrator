@@ -1,0 +1,24 @@
+# Build List with a module, a reference to a nested Build List and another module, for test.
+# The same module (".") appears both in this list and in the nested one, which is allowed.
+
+[Initialization]
+
+# Must be present; it can contain commands.
+
+cmd.exe /c echo root-initialization
+
+[Options]
+
+# Must be present but empty.
+
+[Modules]
+
+# A module, then a nested Build List, then another module.
+
+.
+mvn clean install
+
+BuildList: TestBuildList08-Nested.TXT
+
+src\test\resources
+mvn clean install

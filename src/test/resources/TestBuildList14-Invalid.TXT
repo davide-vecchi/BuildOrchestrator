@@ -1,0 +1,13 @@
+# Nested Build List for test 14: its section name is invalid, so loading it must fail.
+
+[Initialization]
+
+# Must be present but empty.
+
+[Options]
+
+# Must be present but empty.
+
+[InvalidSectionName_MustBeDetectedAsSuch]
+
+# Nothing.

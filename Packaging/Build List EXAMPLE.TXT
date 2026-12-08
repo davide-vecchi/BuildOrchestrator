@@ -51,6 +51,16 @@
 #   There can not be any comment or empty line inside a block.
 #   There must be at least one empty line between blocks.
 #
+# An entry may also be a reference to another Build List, written on one line :
+#
+#   BuildList: <path of the referenced Build List file>
+#
+# (the marker is case-insensitive; the path is absolute or relative to this
+# list's folder). The referenced list is expanded in place: its Initialization
+# Commands run right before its first module, and its modules are built at the
+# point of the reference, so module blocks and references can be mixed in any
+# order. A reference must be separated from the other entries by an empty line.
+#
 
 <path of your module folder>
 mvn clean install

@@ -2,33 +2,15 @@
 
 # Changelog
 
-## [2.3.2] - 2026-12-07
+## [2.4.0-SNAPSHOT]
 
 
 ### Changed
 
-- Update the `commons-lang3` dependency to its latest version.
-
-- Show the module's version in the start-up messages, in the log titles and in the usage text: the application description now includes the version read through `AAppContext.getVersion`, e.g. `BuildOrchestrator v. 1.2.3 - ...` .
-
-- Update the `dlog` dependency to its latest version.
-
-- Update the `duserinputoutput` dependency to its latest version.
-
-- Update the `dtest` dependency to its latest version.
-
-- Update the `dapplication` dependency to its latest version.
-
-- Update the `dutil` dependency to its latest version.
-
-- Update the `dfile` dependency to its latest version.
-
-- Update the `dparam` dependency to its latest version.
-
-- Update the `dmaven` dependency to its latest version.
-
 
 ### Added
+
+- Nested Build Lists: inside `[Modules]` an entry can be a reference to another Build List, written on one line as `BuildList: <path>` (case-insensitive marker, path absolute or relative to the including list's folder). The referenced list is expanded in place, so its modules are built at the point of the reference, mixed freely with module blocks, and its `[Initialization]` commands run immediately before its first module. Its `[Options]` apply only when no including list sets them, and an ineffective nested `NoPause` is reported once. The same list can be referenced only once per list, and a list that includes itself, directly or transitively, is rejected as a cycle; the same module may appear in different lists. The Build List dump shows the tree, and the journal records each module's source list and every included Build List file. Errors carry the inclusion chain and the position in each file (e.g. `parent.TXT:12 -> child.TXT:5: ...`).
 
 
 ### Removed
@@ -36,13 +18,5 @@
 
 ### Fixed
 
-- Duplicate module paths are now detected on their canonical path: the same folder written with `..` segments, a trailing separator, mixed separators, or through a junction / symbolic-link alias is rejected as a duplicate instead of being built twice, and the error names both lines and the resolved path.
-
 
 ### Internal changes
-
-- Use `duser_input_output.ConsoleColor` instead of Jansi's `Ansi.Color` for the console colours; the module no longer uses Jansi directly.
-
-- Dependencies used directly by the sources are now declared explicitly instead of arriving transitively (DLibs-0037): commons-io:commons-io and org.apache.commons:commons-lang3.
-
-- The executable JAR manifest declares `Enable-Native-Access: ALL-UNNAMED` (JDK 24+ native-access handling).
