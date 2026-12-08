@@ -7,6 +7,8 @@
 
 ### Changed
 
+- The program now exits with a documented code instead of always exiting `0`: `0` when every module was built and, where the Build List specifies one, deployed; `1` for a start-up/usage error; `2` for a missing or invalid Build List or configuration; `3` for a failed Initialization Command; `4` for a failed module build; `5` for a failed deployment; `6` when the run is terminated on the user's request; `7` for an unexpected error. The code and its description are printed at the end of every run and the README documents the set, so launchers and build scripts can detect a failure without parsing the output.
+
 
 ### Added
 

@@ -129,6 +129,15 @@ public final class BuildOrchestrator {
 	 */
 	@SuppressWarnings("FieldMayBeStatic")
 	private final boolean emptyArtifactRepoFolder = false;
+	
+	/**
+	 * The outcome of this execution, as far as the process exit code is concerned: {@link
+	 * BuildOrchestratorMain.ExitCode#SUCCESS} until a phase fails, in which case it is set to the code of that phase
+	 * right before the failure is thrown. {@link BuildOrchestratorMain#runApp(String[])} reads it to choose the code the
+	 * process exits with.
+	 */
+	@Getter
+	private BuildOrchestratorMain.ExitCode outcome = BuildOrchestratorMain.ExitCode.SUCCESS;
   
   /**
    * The {@link Journal} for this {@link #run() execution}.
@@ -293,11 +302,15 @@ public final class BuildOrchestrator {
 				
 				// Perform the deployment :
 				
+				this.outcome = BuildOrchestratorMain.ExitCode.DEPLOYMENT;
+				
 				final BuiltArtifactDeploymentResult deploymentResult = deployBuiltModule(step, mvnArtifactInfo);
 				
 				if (deploymentResult.failure() == null) {
 					
 					// : The deployment succeeded.
+					
+					this.outcome = BuildOrchestratorMain.ExitCode.SUCCESS;
 					
 					this.appContext.outUser(msg + "successful." + NL2 + deploymentResult.journalEntry.operationDescr);
 					
@@ -324,6 +337,8 @@ public final class BuildOrchestrator {
 		else {
 			
 			// : The build command failed.
+			
+			this.outcome = BuildOrchestratorMain.ExitCode.MODULE_BUILD;
 			
 			final String errMsg = "Build command " + dq(mvnCmdWithPath) + " failed: " + cmdResult.exception + " (exit code " + cmdResult.exitValue + ").";
 			
@@ -366,6 +381,8 @@ public final class BuildOrchestrator {
     else {
       
       // : The deployment failed.
+      
+      this.outcome = BuildOrchestratorMain.ExitCode.DEPLOYMENT;
       
       final String errDescr = deploymentResult.failure().o1;
       
@@ -685,6 +702,8 @@ public final class BuildOrchestrator {
 			final String errMsg = "Initialization command :" + NL2T + TAB + initCommand + NL2 + " failed: " + cmdResult.exception + " (exit code " + cmdResult.exitValue + ").";
 			
 			this.appContext.errUser(errMsg);
+			
+			this.outcome = BuildOrchestratorMain.ExitCode.INIT_COMMAND;
 			
 			if (this.breakOnInitCommandFailure) {
 				

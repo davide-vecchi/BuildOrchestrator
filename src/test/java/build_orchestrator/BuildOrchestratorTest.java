@@ -17,6 +17,8 @@ import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -125,7 +127,7 @@ public class BuildOrchestratorTest {
   public void buildListTest05a() throws Exception {
     
     try {
-
+    
       testBuildList("05a", this.appContext);
       
       Assert.fail("An " + InvalidExternalValueException.class.getSimpleName() + " was expected, instead nothing was thrown.");
@@ -426,6 +428,30 @@ public class BuildOrchestratorTest {
   }
   
   /**
+   * Verifies the mapping from the exception a run ends with to the process exit code, for the cases where no phase of
+   * the run recorded an outcome of its own.
+   */
+  @Test
+  public void exitCodeTest() {
+    
+    Assert.assertEquals(BuildOrchestratorMain.calcExitCode(null, new IllegalArgumentException("usage"))
+                      , BuildOrchestratorMain.ExitCode.USAGE
+                      , "An usage error must map to the usage exit code.");
+                      
+    Assert.assertEquals(BuildOrchestratorMain.calcExitCode(null, new InvalidExternalValueException("build list"))
+                      , BuildOrchestratorMain.ExitCode.BUILD_LIST_OR_CONFIGURATION
+                      , "A Build List or configuration error must map to its own exit code.");
+                      
+    Assert.assertEquals(BuildOrchestratorMain.calcExitCode(null, new UncheckedIOException(new IOException("boom")))
+                      , BuildOrchestratorMain.ExitCode.UNEXPECTED
+                      , "Any other exception must map to the unexpected-error exit code.");
+                      
+    Assert.assertEquals(BuildOrchestratorMain.calcExitCode(null, new MissingExternalValueException("missing"))
+                      , BuildOrchestratorMain.ExitCode.BUILD_LIST_OR_CONFIGURATION
+                      , "A missing-value error must map to the Build List or configuration exit code.");
+  }
+  
+  /**
    * Asserts that the given exception's message starts with the given text.
    *
    * @param exception The exception whose message must be verified.<br>
@@ -467,7 +493,7 @@ public class BuildOrchestratorTest {
    */
   private static BuildList newBuildListForTest(@NotBlank String testID, @NotNull AAppContext ac)
                                                               throws UserRequestedTermination, InterruptedException {
-    
+                                                              
     final BuildOrchestrator orchestrator = newBuildOrchestrator(null, "_TestBuildList" + testID, ac);
     
     return BuildList.newBuildList(orchestrator.getBuildListFile(), ac);
@@ -505,12 +531,12 @@ public class BuildOrchestratorTest {
       
       final File fileTest = newValidatedFile(calcPath(testDataPath, "TEST-BuildList-" + testID + ".DUMP")
                                        , false, MINUS1_i);
-      
+                                       
       write(fileTest, buildList.toString(), null);
       
       final File fileOK = newValidatedFile(calcPath(testDataPath, fileTest.getName() + "-{OK}")
                                      , true, TEN_i);
-      
+                                     
       assertFilesEqual(fileTest, fileOK, L(10));
       
       ac.outUser("Build List successfully compared with expected (" + fileOK.length() + " bytes).");

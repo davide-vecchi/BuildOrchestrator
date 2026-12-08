@@ -130,6 +130,24 @@ This:
 
 Progress is printed while it runs; the last lines should show **"... executed successfully in <N> ms."**.
 
+### Exit codes
+
+The program exits with a code that tells a calling script whether the run succeeded — any non-zero code means failure.
+The code and its description are also printed at the end of every run.
+
+| Code | Meaning |
+|---|---|
+| `0` | Success: every module was built and, where the Build List specifies one, deployed. |
+| `1` | The program was not started correctly, e.g. with more than one argument. |
+| `2` | The Build List or the configuration file is missing or invalid. |
+| `3` | An Initialization Command failed. |
+| `4` | A module's build command failed. |
+| `5` | A built artifact could not be deployed to its destination folder. |
+| `6` | The run was terminated on the user's request. |
+| `7` | An unexpected error occurred; the log has the details. |
+
+The set is closed: once released, the meaning of a code does not change, so a script can rely on it.
+
 ### Configuration
 
 The program reads its settings from a configuration file named `<jar-name-without-extension>-Config.TXT` and located next to the JAR (for the shipped JAR: `BuildOrchestrator-Config.TXT`); the file must exist. All of its parameters are optional and fall back to defaults, and they are documented, with their defaults and examples, inside the file itself: `BuildListFile`, `MavenFolder`, `MavenRepoFolder`, `CommandTimeoutMs`, `CaptureBuildOutput`, `ShowCapturedOutput` and the `RunInScriptIfWinN` list. A copy is kept in `src/main/resources/` and shipped as `Packaging/BuildOrchestrator-Config.TXT`.

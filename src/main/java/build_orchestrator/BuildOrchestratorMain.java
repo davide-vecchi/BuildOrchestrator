@@ -9,12 +9,14 @@ import dparam.AParams;
 import duser_input_output.impl.consoleUserIO.ColorConsoleUserIO;
 import dutil.exception.UserRequestedTermination;
 import dutil.exception.exceptions.InvalidExternalValueException;
+import dutil.exception.exceptions.InvalidValueException;
 import dutil.exception.exceptions.MissingValueException;
 import dutil.exception.exceptions.NonUniqueExternalValueException;
 import dutil.io.ConditionallyCloseablePrintStream;
 import dutil.jar.JARUtilities;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 
@@ -123,15 +125,113 @@ public class BuildOrchestratorMain {
   
   
 	/**
-	 * Entry point of the BuildOrchestrator program.
+	 * The outcome of a run, as far as the process {@link #getCode() exit code} is concerned.<br><br>
+	 *
+	 * The codes are a contract for the launchers and the build scripts that run this program: once released, the
+	 * meaning of a code must not change. A caller can treat any non-zero code as a failure.
+	 */
+	public enum ExitCode {
+	  
+	  /**
+	   * Every module was built and, where the Build List specifies one, deployed.
+	   */
+	  SUCCESS(0, "every module was built and, where the Build List specifies one, deployed"),
+	  
+	  /**
+	   * The program was not started correctly, e.g. with more than one argument.
+	   */
+	  USAGE(1, "the program was not started correctly"),
+	  
+	  /**
+	   * The Build List or the configuration file is missing or invalid.
+	   */
+	  BUILD_LIST_OR_CONFIGURATION(2, "the Build List or the configuration file is missing or invalid"),
+	  
+	  /**
+	   * An Initialization Command failed.
+	   */
+	  INIT_COMMAND(3, "an Initialization Command failed"),
+	  
+	  /**
+	   * A module's build command failed.
+	   */
+	  MODULE_BUILD(4, "a module's build command failed"),
+	  
+	  /**
+	   * A built artifact could not be deployed to its destination folder.
+	   */
+	  DEPLOYMENT(5, "a built artifact could not be deployed to its destination folder"),
+	  
+	  /**
+	   * The run was terminated on the user's request.
+	   */
+	  USER_CANCELLED(6, "the run was terminated on the user's request"),
+	  
+	  /**
+	   * An error the program did not expect; the log has the details.
+	   */
+	  UNEXPECTED(7, "an unexpected error occurred");
+	  
+	  
+	  /**
+	   * The numeric code the process exits with.
+	   */
+	  @Getter
+	  private final int code;
+	  
+	  /**
+	   * A short description of the outcome, shown to the user when the run ends and used in the README.
+	   */
+	  @Getter
+	  private final String description;
+	  
+	  
+	  /**
+	   * Constructor.
+	   *
+	   * @param code {@link #code}.<br>
+	   *
+	   * @param description {@link #description}.
+	   */
+	  ExitCode(int code, String description) {
+	    
+	    this.code = code;
+	    
+	    this.description = description;
+	  }
+	  
+	}
+	
+	
+	/**
+	 * Entry point of the BuildOrchestrator program.<br><br>
+	 *
+	 * It exits with the code {@link #runApp(String[]) runApp(*)} returns, so that the launchers and the build scripts
+	 * running this program can detect whether the run succeeded without parsing its output.
 	 *
 	 * @param args The command line args.
 	 */
-	public static void main(String[] args) throws Exception {
+	public static void main(String[] args) {
+		
+		System.exit(runApp(args));
+	}
+	
+	
+	/**
+	 * Runs the whole application and returns the {@link ExitCode#getCode() code} the process must exit with.
+	 *
+	 * @param args The command line args, see {@link #main(String[])}.<br>
+	 *
+	 * @return {@code 0} only when every module was built and, where the Build List specifies one, deployed; otherwise
+	 *         the code of the {@link ExitCode} that describes why the run failed.
+	 */
+	static int runApp(String[] args) {
 	
     setSystemEncodingUTF8();
     
-		final BuildOrchestrator orchestrator;
+		BuildOrchestrator orchestrator = null;
+		
+		ExitCode outcome = ExitCode.UNEXPECTED;
 		
 		try (
 		
@@ -168,6 +268,8 @@ public class BuildOrchestratorMain {
         orchestrator = newBuildOrchestrator(isNotEmpty(args) ? args[ZERO_i] : null
                                        , null, ac);
 				orchestrator.run();
+				
+				outcome = ExitCode.SUCCESS;
 			}
 			catch (InterruptedException ie) { // Compliant; the interrupted state is restored
 			
@@ -176,22 +278,75 @@ public class BuildOrchestratorMain {
 				// Clean up whatever needs to be handled before interrupting :
 				
 				Thread.currentThread().interrupt();
+				
+				// : An interruption is not part of the program's flow, so it keeps the catch-all outcome :
+				
+				outcome = ExitCode.UNEXPECTED;
 			}
 			catch (UserRequestedTermination t) {
 			
 				ac.warnUser(NL + (t.getMessage() != null ? t.getMessage() : "Terminated on user request."));
+				
+				outcome = ExitCode.USER_CANCELLED;
 			}
 			catch (Exception e) {
 			
 				ac.errUser(NL2 + "Terminated due to an error : " + e.getClass().getSimpleName() + " :" + NL2T + e.getLocalizedMessage() + NL2);
 				
 				ac.outUserLog(getFullDescriptionWithRootCause(e));
+				
+				outcome = calcExitCode(orchestrator, e);
 			}
 			finally {
 			
 				ac.showLogInfo();
+				
+				ac.outUser(NL + "Exit code : " + outcome.getCode() + " (" + outcome.getDescription() + ").");
 			}
 		}
+		catch (Exception e) {
+			
+			// : Closing the resources failed, so there is no application context to report it through any more :
+			
+			System.err.println(NL + "The application resources could not be closed : " + getFullDescriptionWithRootCause(e));
+		}
+		return outcome.getCode();
+	}
+	
+	
+	/**
+	 * @param orchestrator The {@link BuildOrchestrator} that was {@link BuildOrchestrator#run() run}, or {@code null} if
+	 *                     the run did not get that far.<br>
+	 *
+	 * @param exception The exception the run terminated with.<br>
+	 *
+	 * @return The {@link ExitCode} that describes why the run failed.
+	 */
+	static ExitCode calcExitCode(BuildOrchestrator orchestrator, @NotNull Exception exception) {
+		
+		final ExitCode phaseOutcome = orchestrator != null ? orchestrator.getOutcome() : null;
+		
+		final ExitCode result;
+		
+		if (phaseOutcome != null && phaseOutcome != ExitCode.SUCCESS) {
+			
+			// : A phase of the run already recorded which kind of failure ended it :
+			
+			result = phaseOutcome;
+		}
+		else if (exception instanceof IllegalArgumentException) {
+			
+			result = ExitCode.USAGE;
+		}
+		else if (exception instanceof InvalidValueException) {
+			
+			result = ExitCode.BUILD_LIST_OR_CONFIGURATION;
+		}
+		else {
+			
+			result = ExitCode.UNEXPECTED;
+		}
+		return result;
 	}
 	
 	/**
