@@ -31,8 +31,8 @@ cmd.exe /c if exist C:\BuildOrchestrator\BuildOrchestrator*.jar ( DIR C:\BuildOr
 #
 # Each module is represented by a block made of 2 or 3 lines :
 #
-#   The 1st line is the filesystem path to the module's folder,
-#   that is the folder where the pom.xml is.
+#   The 1st line of a module block is the filesystem path to the module's
+#   folder, that is the folder where the pom.xml is.
 #
 #   The 2nd line is the build command to issue for that module;
 #   it can have any arguments.
