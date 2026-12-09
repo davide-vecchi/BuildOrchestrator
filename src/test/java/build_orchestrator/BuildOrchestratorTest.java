@@ -10,6 +10,7 @@ import dutil.exception.exceptions.InvalidExternalValueException;
 import dutil.exception.exceptions.MissingExternalValueException;
 import dutil.exception.exceptions.NonUniqueExternalValueException;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import org.testng.Assert;
 import org.testng.annotations.AfterClass;
@@ -449,6 +450,64 @@ public class BuildOrchestratorTest {
     Assert.assertEquals(BuildOrchestratorMain.calcExitCode(null, new MissingExternalValueException("missing"))
                       , BuildOrchestratorMain.ExitCode.BUILD_LIST_OR_CONFIGURATION
                       , "A missing-value error must map to the Build List or configuration exit code.");
+  }
+  
+  /**
+   * Verifies {@link BuildOrchestrator#withUtf8OutputProperties(List)}: a Maven command gets the two UTF-8 output
+   * properties right after it, whatever the spelling of its executable, while a command that is not Maven is left
+   * untouched.
+   */
+  @Test
+  public void utf8OutputPropertiesTest() {
+    
+    Assert.assertEquals(BuildOrchestrator.MVN_UTF8_OUTPUT_PROPERTIES
+                      , List.of("-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-Dstyle.color=never")
+                      , "The properties must be the three documented ones.");
+                      
+    assertUtf8OutputProperties(List.of("mvn", "clean", "install")
+                             , "mvn", "A bare Maven command");
+                             
+    assertUtf8OutputProperties(List.of("MVN", "clean", "install")
+                             , "MVN", "Maven's name is case-insensitive");
+                             
+    assertUtf8OutputProperties(List.of("mvn.cmd", "clean", "install")
+                             , "mvn.cmd", "Maven's Windows launcher");
+                             
+    assertUtf8OutputProperties(List.of("H:\\Tools\\Maven\\bin\\mvn.cmd", "clean", "install")
+                             , "H:\\Tools\\Maven\\bin\\mvn.cmd", "An absolute path to Maven's launcher");
+                             
+    assertUtf8OutputProperties(List.of("\"H:\\Tools\\Maven\\bin\\mvn.cmd\"", "clean", "install")
+                             , "\"H:\\Tools\\Maven\\bin\\mvn.cmd\"", "A quoted absolute path to Maven's launcher");
+                             
+    Assert.assertEquals(BuildOrchestrator.withUtf8OutputProperties(List.of("chcp", "65001"))
+                      , List.of("chcp", "65001")
+                      , "A command that is not Maven must be left as it is.");
+  }
+  
+  /**
+   * Asserts that a Maven command receives the UTF-8 output properties right after it, with its args left in order.
+   *
+   * @param commandWithArgs The command to process.<br>
+   *
+   * @param expectedCommand The first element the result must have.<br>
+   *
+   * @param description What the case verifies.
+   */
+  private static void assertUtf8OutputProperties(@NotEmpty List<String> commandWithArgs
+                                               , @NotBlank String       expectedCommand
+                                               , @NotBlank String       description) {
+                                               
+    final List<String> result = BuildOrchestrator.withUtf8OutputProperties(commandWithArgs);
+    
+    Assert.assertEquals(result.size(), commandWithArgs.size() + 3, description + " : the three properties must be added.");
+    
+    Assert.assertEquals(result.getFirst(), expectedCommand, description + " : the command must be kept as written.");
+    
+    Assert.assertEquals(result.subList(1, 4), BuildOrchestrator.MVN_UTF8_OUTPUT_PROPERTIES
+                      , description + " : the properties must go right after the command.");
+                      
+    Assert.assertEquals(result.subList(4, result.size()), commandWithArgs.subList(1, commandWithArgs.size())
+                      , description + " : the args must be kept in order.");
   }
   
   /**

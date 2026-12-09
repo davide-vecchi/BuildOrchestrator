@@ -36,7 +36,7 @@ CYAN='\033[0;36m'
 NC='\033[0m'
 
 # BuildOrchestrator version that this script is for
-BO_VERSION="2.4.0"
+BO_VERSION="2.4.1-SNAPSHOT"
 
 # List of DLibs required by BuildOrchestrator (direct + transitive)
 # Format: groupId/artifactId/version

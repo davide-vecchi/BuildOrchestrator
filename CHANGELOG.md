@@ -2,23 +2,22 @@
 
 # Changelog
 
-## [2.4.0] - 2026-12-08
+## [2.4.1-SNAPSHOT]
 
 
 ### Changed
 
-- The program now exits with a documented code instead of always exiting `0`: `0` when every module was built and, where the Build List specifies one, deployed; `1` for a start-up/usage error; `2` for a missing or invalid Build List or configuration; `3` for a failed Initialization Command; `4` for a failed module build; `5` for a failed deployment; `6` when the run is terminated on the user's request; `7` for an unexpected error. The code and its description are printed at the end of every run and the README documents the set, so launchers and build scripts can detect a failure without parsing the output.
-
+- Maven's output is captured and re-displayed without colour: the `mvn` command is issued with `-Dstyle.color=never`, because with colour enabled Maven re-encodes the text it captured through its ANSI wrapper, to the OS code page. Colour has no value in output that is captured, re-displayed and logged, and the log strips it anyway. The program's own messages keep their colours.
 
 ### Added
-
-- Nested Build Lists: inside `[Modules]` an entry can be a reference to another Build List, written on one line as `BuildList: <path>` (case-insensitive marker, path absolute or relative to the including list's folder). The referenced list is expanded in place, so its modules are built at the point of the reference, mixed freely with module blocks, and its `[Initialization]` commands run immediately before its first module. Its `[Options]` apply only when no including list sets them, and an ineffective nested `NoPause` is reported once. The same list can be referenced only once per list, and a list that includes itself, directly or transitively, is rejected as a cycle; the same module may appear in different lists. The Build List dump shows the tree, and the journal records each module's source list and every included Build List file. Errors carry the inclusion chain: the position of the reference, then the referenced file's own message, which already names that file and its line (e.g. `parent.TXT:12 -> Invalid section name 'X' at line 5 in file child.TXT ...`).
 
 
 ### Removed
 
 
 ### Fixed
+
+- Maven's captured output is no longer garbled when it contains non-ASCII characters. On Windows a JVM whose standard output is redirected writes it with `stdout.encoding`, which defaults to the OS ANSI code page (`Cp1252` here) and not to `file.encoding` (UTF-8 since Java 18, and it does not govern `System.out`): an accented character arrived as U+FFFD and any symbol outside that code page, such as the block character of a separator line, arrived as `?`. The `mvn` command is now issued with `-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8`, which Maven forwards to the forked test JVM the test output comes from, so the whole chain writes UTF-8; the properties are added by the program, so Build Lists need no change. The captured output is also decoded as UTF-8 explicitly instead of relying on the JVM's default charset.
 
 
 ### Internal changes

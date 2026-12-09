@@ -31,6 +31,8 @@ import org.apache.commons.lang3.SystemUtils;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
@@ -60,6 +62,7 @@ import static dutil.object.ObjectUtilities.assertDifferentNullness;
 import static dutil.object.ObjectUtilities.assertNonNull;
 import static dutil.object.ObjectUtilities.assertNull;
 import static dutil.object.ObjectUtilities.valueIf;
+import static dutil.string.TextUtilities.BACKSLASHChar;
 import static dutil.string.TextUtilities.DASH;
 import static dutil.string.TextUtilities.DASH80;
 import static dutil.string.TextUtilities.DQChar;
@@ -67,6 +70,7 @@ import static dutil.string.TextUtilities.NL;
 import static dutil.string.TextUtilities.NL2;
 import static dutil.string.TextUtilities.NL2T;
 import static dutil.string.TextUtilities.NLT;
+import static dutil.string.TextUtilities.SLASHChar;
 import static dutil.string.TextUtilities.SPACEChar;
 import static dutil.string.TextUtilities.SQ;
 import static dutil.string.TextUtilities.TAB;
@@ -152,8 +156,34 @@ public final class BuildOrchestrator {
 	@EqualsAndHashCode.Exclude
 	@ToString.Exclude
 	private final @NotNull AAppContext appContext;
-  
-  
+	
+	/**
+	 * The Maven command-line properties that make Maven, and the test JVM it forks, write UTF-8 to their redirected
+	 * standard output and error, and that stop Maven from re-encoding what it writes.<br><br>
+	 *
+	 * A JVM whose standard output is not a console writes it using {@code stdout.encoding}, which defaults to the OS
+	 * ANSI code page (e.g. {@code Cp1252} on an Italian Windows) and not to {@code file.encoding}: the latter has been
+	 * UTF-8 since Java 18 (JEP 400) and does not govern {@code System.out} when the stream is redirected. With the ANSI
+	 * code page, characters it does not contain become {@code ?} and the accented ones become bytes that are invalid
+	 * UTF-8, which the parent process turns into U+FFFD when it decodes the captured output. Maven forwards the
+	 * command-line properties to the forked test JVM, so the two encoding ones cover the whole chain.<br><br>
+	 *
+	 * {@code style.color=never} is needed as well, and for a different reason: with colour enabled Maven writes through
+	 * its ANSI wrapper, which re-encodes the text - including the test output it captured - to the native code page,
+	 * undoing the two properties; with colour disabled the UTF-8 bytes are passed through untouched. Colour has no value
+	 * in output that is captured, re-displayed and logged, and the log strips it anyway.
+	 */
+	static final List<String> MVN_UTF8_OUTPUT_PROPERTIES = List.of("-Dstdout.encoding=UTF-8"
+	                                                             , "-Dstderr.encoding=UTF-8"
+	                                                             , "-Dstyle.color=never");
+	                                                             
+	/**
+	 * The first letters of the file name of a Maven executable ({@code mvn}, {@code mvn.cmd}, {@code mvn.exe}, ...),
+	 * used to recognise the commands that must receive the {@link #MVN_UTF8_OUTPUT_PROPERTIES}.
+	 */
+	private static final String MVN_COMMAND_PREFIX = "mvn";
+	
+	
   /**
    * Factory method (see {@link BuildOrchestrator#BuildOrchestrator} for params).
    */
@@ -245,8 +275,8 @@ public final class BuildOrchestrator {
 														   : EMPTY)
 														+ " ...");
 														
-		final List<String> args = parseNotWithinDelimiters(moduleBlock.mvnCommand(), SPACEChar
-																										                                     , DQChar);
+		final List<String> args = withUtf8OutputProperties(parseNotWithinDelimiters(moduleBlock.mvnCommand()
+																																							 , SPACEChar, DQChar));
 		final TwoObjects<String, String> mvnCmds = calcMvnCmd(args);
 		
 		final String mvnExecPath = mvnCmds.o2;
@@ -671,6 +701,59 @@ public final class BuildOrchestrator {
     return new TwoObjects<>(mvnCmd, mvnExecPath);
   }
   
+  /**
+   * Inserts the {@link #MVN_UTF8_OUTPUT_PROPERTIES} into the given OS command, when the command is Maven.<br><br>
+   *
+   * The properties go right after the command, so the command line reads, for example, {@code mvn
+   * -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dstyle.color=never clean install}; a command that is not Maven is
+   * left as it is. Maven is recognised by the file name of the command, so an absolute path to its executable is
+   * covered too.
+   *
+   * @param commandWithArgs The OS command and its args, as parsed from a Build List; the first element is the OS
+   *                        command.<br>
+   *
+   * @return A new list: the given {@code commandWithArgs} with the properties inserted after its first element when
+   *         the OS command is Maven, a copy of {@code commandWithArgs} otherwise.
+   */
+  static @NotNull List<String> withUtf8OutputProperties(@NotEmpty List<String> commandWithArgs) {
+    
+    final String rawCommand = commandWithArgs.getFirst();
+    
+    final boolean isQuoted = rawCommand.length() >= 2
+                             && rawCommand.charAt(ZERO_i) == DQChar
+                             && rawCommand.charAt(rawCommand.length() - ONE_i) == DQChar;
+                             
+    final String commandWithoutQuotes = isQuoted ?
+      rawCommand.substring(ONE_i, rawCommand.length() - ONE_i) : rawCommand;
+      
+    final int lastSeparatorIndex = Math.max(commandWithoutQuotes.lastIndexOf(BACKSLASHChar)
+                                          , commandWithoutQuotes.lastIndexOf(SLASHChar));
+                                          
+    final String commandLeaf = commandWithoutQuotes.substring(lastSeparatorIndex + ONE_i);
+    
+    final boolean isMvnCommand = commandLeaf.regionMatches(true, ZERO_i, MVN_COMMAND_PREFIX, ZERO_i
+                                                         , MVN_COMMAND_PREFIX.length());
+                                                         
+    final List<String> result;
+    
+    if (isMvnCommand) {
+      
+      // : The command is Maven, so insert the properties right after it :
+      
+      result = new ArrayList<>(commandWithArgs.size() + MVN_UTF8_OUTPUT_PROPERTIES.size());
+      result.add(rawCommand);
+      result.addAll(MVN_UTF8_OUTPUT_PROPERTIES);
+      result.addAll(commandWithArgs.subList(ONE_i, commandWithArgs.size()));
+    }
+    else {
+      
+      // : Not Maven, so leave the command as it was given :
+      
+      result = new ArrayList<>(commandWithArgs);
+    }
+    return result;
+  }
+  
 	/**
 	 * {@link #runOrchestratorCommand Issues} one {@link BuildList.InitCommandStep Initialization Command}.<br><br>
 	 *
@@ -690,8 +773,9 @@ public final class BuildOrchestrator {
 		
 		final String initCommand = step.command();
 		
-		final List<String> commandWithArgs = parseNotWithinDelimiters(initCommand, SPACEChar, DQChar);
-		
+		final List<String> commandWithArgs = withUtf8OutputProperties(
+		                                                        parseNotWithinDelimiters(initCommand, SPACEChar, DQChar));
+		                                                        
 		final OrchestratorCommandOutcome cmdResult = runOrchestratorCommand(
 												 null, commandWithArgs.getFirst(), false
 											 , step.doPause()
@@ -781,7 +865,7 @@ public final class BuildOrchestrator {
       cmdOutcome = OSUtilities.runCommand(folder,                                          command
                                ,this.params.commandTimeoutMs.value.longValue(), this.appContext.devLog
                     , adjustForLog,              outToUser
-                                        , runInScriptIfWin,                 null
+                                        , runInScriptIfWin,     StandardCharsets.UTF_8
                                , args);
                                
       resultExitValue = cmdOutcome.exitValue();
