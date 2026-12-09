@@ -5,6 +5,7 @@ package build_orchestrator;
 
 
 import application.AAppContext;
+import dmaven.MavenUtilities;
 import dutil.exception.exceptions.ExternalValueException;
 import dutil.exception.exceptions.InvalidExternalValueException;
 import dutil.exception.exceptions.InvalidValueException;
@@ -37,6 +38,9 @@ import static dfile.file.FileUtilities.calcPath;
 import static dfile.file.FileUtilities.checkIsExistingFolder;
 import static dfile.file.FileUtilities.getCanonicalPath;
 import static dfile.file.FileUtilities.getCanonicalPathAsDescr;
+import static dmaven.MavenUtilities.MVN_COMMAND_EXTENSIONS;
+import static dmaven.MavenUtilities.MVN_COMMAND_NAME;
+import static dmaven.MavenUtilities.isMvnCommand;
 import static dutil.list.text.TextListUtilities.listToString;
 import static dutil.number.NumberUtilities.ONE_i;
 import static dutil.number.NumberUtilities.TWO_i;
@@ -44,21 +48,23 @@ import static dutil.number.NumberUtilities.ZERO_i;
 import static dutil.number.NumberUtilities.assertPositive;
 import static dutil.object.ObjectUtilities.assertTrue;
 import static dutil.object.ObjectUtilities.defaultValue;
+import static dutil.string.TextUtilities.DQChar;
 import static dutil.string.TextUtilities.NL;
 import static dutil.string.TextUtilities.NL2;
 import static dutil.string.TextUtilities.NL2T2;
+import static dutil.string.TextUtilities.SPACEChar;
 import static dutil.string.TextUtilities.TAB;
 import static dutil.string.TextUtilities.TAB2;
 import static dutil.string.TextUtilities.assertNonBlank;
 import static dutil.string.TextUtilities.assertNonBlankNorTrimmable;
 import static dutil.string.TextUtilities.dq;
 import static dutil.string.TextUtilities.isBlankOrTrimmable;
+import static dutil.string.TextUtilities.parseNotWithinDelimiters;
 import static dutil.string.TextUtilities.removeEndAll;
 import static dutil.string.TextUtilities.surround;
 import static java.lang.Boolean.FALSE;
 import static java.lang.Boolean.TRUE;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
-import static org.apache.commons.lang3.StringUtils.SPACE;
 import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
 
@@ -791,8 +797,8 @@ class BuildList {
    *
    * @throws InvalidExternalValueException <ul><li>If the given Maven command is {@link TextUtilities#isBlankOrTrimmable
    *                                               blank or trimmable}.</li>
-   *                                           <li>If the given Maven command does not start with {@code mvn}
-   *                                               (case-insensitive).</li></ul>
+   *                                           <li>If the first word of the given Maven command does not name Maven's
+   *                                               launcher (see {@link MavenUtilities#isMvnCommand(String)}).</li></ul>
    */
   private static String validateMavenCommand(@NotNull LineWithNumber commandLineWithNumber
                                            , @NotNull LineWithNumber pathLineWithNumber,   String buildListFileDescr) {
@@ -808,14 +814,15 @@ class BuildList {
                                             + "Module blocks must be exactly 2 or 3 consecutive non‑empty, non-comment lines," + NL
                                             + "and none of these lines can start or end with spaces like in this case.");
     }
-    final String expectedStartNoCase = "mvn";
+    final String commandName = parseNotWithinDelimiters(mavenCommand, SPACEChar, DQChar).getFirst();
     
-    if (! (                               mavenCommand.equalsIgnoreCase(expectedStartNoCase)
-           || Strings.CI.startsWith( mavenCommand,                       expectedStartNoCase + SPACE))) {
-           
+    if (! isMvnCommand(commandName)) {
+      
       throw new InvalidExternalValueException("Line " + commandLineWithNumber.number + " of " + buildListFileDescr + " :" + NL
                                             + "ERROR: Maven command" + NL + mavenCommand + NL
-                                            + " doesn't start with " + dq(expectedStartNoCase) + " (case‑insensitive).");
+                                            + "does not name Maven's launcher, whose file name is " + dq(MVN_COMMAND_NAME)
+                                            + " or " + dq(MVN_COMMAND_NAME) + " followed by one of " + MVN_COMMAND_EXTENSIONS
+                                            + "; a quoted path to it is accepted too (case-insensitive).");
     }
     return mavenCommand;
   }

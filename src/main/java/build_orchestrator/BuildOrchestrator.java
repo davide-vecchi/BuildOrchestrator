@@ -7,6 +7,7 @@ import application.AAppContext;
 import dfile.file.FileUtilities;
 import dlog.log.Log;
 import dmaven.MavenArtifactInfo;
+import dmaven.MavenUtilities;
 import dutil.exception.UserRequestedTermination;
 import dutil.exception.exceptions.ExternalProcessException;
 import dutil.exception.exceptions.ExternalValueException;
@@ -47,9 +48,11 @@ import static dfile.file.FileUtilities.checkIsExistingFile;
 import static dfile.file.FileUtilities.getCanonicalPath;
 import static dfile.file.FileUtilities.getCanonicalPathAsDescr;
 import static dfile.file.FileUtilities.isExistingFolder;
+import static dmaven.MavenUtilities.MVN_UTF8_OUTPUT_PROPERTIES;
 import static dmaven.MavenUtilities.calcMavenArtifactInfo;
 import static dmaven.MavenUtilities.calcMvnRepoGroupIdFolder;
 import static dmaven.MavenUtilities.calcNonRunnableJarPath;
+import static dmaven.MavenUtilities.isMvnCommand;
 import static dutil.exception.ExceptionUtilities.calcUnchecked;
 import static dutil.exception.ExceptionUtilities.getFullDescriptionWithRootCause;
 import static dutil.exception.ExceptionUtilities.getShortDescriptionWithRootCause;
@@ -62,7 +65,6 @@ import static dutil.object.ObjectUtilities.assertDifferentNullness;
 import static dutil.object.ObjectUtilities.assertNonNull;
 import static dutil.object.ObjectUtilities.assertNull;
 import static dutil.object.ObjectUtilities.valueIf;
-import static dutil.string.TextUtilities.BACKSLASHChar;
 import static dutil.string.TextUtilities.DASH;
 import static dutil.string.TextUtilities.DASH80;
 import static dutil.string.TextUtilities.DQChar;
@@ -70,7 +72,6 @@ import static dutil.string.TextUtilities.NL;
 import static dutil.string.TextUtilities.NL2;
 import static dutil.string.TextUtilities.NL2T;
 import static dutil.string.TextUtilities.NLT;
-import static dutil.string.TextUtilities.SLASHChar;
 import static dutil.string.TextUtilities.SPACEChar;
 import static dutil.string.TextUtilities.SQ;
 import static dutil.string.TextUtilities.TAB;
@@ -156,32 +157,6 @@ public final class BuildOrchestrator {
 	@EqualsAndHashCode.Exclude
 	@ToString.Exclude
 	private final @NotNull AAppContext appContext;
-	
-	/**
-	 * The Maven command-line properties that make Maven, and the test JVM it forks, write UTF-8 to their redirected
-	 * standard output and error, and that stop Maven from re-encoding what it writes.<br><br>
-	 *
-	 * A JVM whose standard output is not a console writes it using {@code stdout.encoding}, which defaults to the OS
-	 * ANSI code page (e.g. {@code Cp1252} on an Italian Windows) and not to {@code file.encoding}: the latter has been
-	 * UTF-8 since Java 18 (JEP 400) and does not govern {@code System.out} when the stream is redirected. With the ANSI
-	 * code page, characters it does not contain become {@code ?} and the accented ones become bytes that are invalid
-	 * UTF-8, which the parent process turns into U+FFFD when it decodes the captured output. Maven forwards the
-	 * command-line properties to the forked test JVM, so the two encoding ones cover the whole chain.<br><br>
-	 *
-	 * {@code style.color=never} is needed as well, and for a different reason: with colour enabled Maven writes through
-	 * its ANSI wrapper, which re-encodes the text - including the test output it captured - to the native code page,
-	 * undoing the two properties; with colour disabled the UTF-8 bytes are passed through untouched. Colour has no value
-	 * in output that is captured, re-displayed and logged, and the log strips it anyway.
-	 */
-	static final List<String> MVN_UTF8_OUTPUT_PROPERTIES = List.of("-Dstdout.encoding=UTF-8"
-	                                                             , "-Dstderr.encoding=UTF-8"
-	                                                             , "-Dstyle.color=never");
-	                                                             
-	/**
-	 * The first letters of the file name of a Maven executable ({@code mvn}, {@code mvn.cmd}, {@code mvn.exe}, ...),
-	 * used to recognise the commands that must receive the {@link #MVN_UTF8_OUTPUT_PROPERTIES}.
-	 */
-	private static final String MVN_COMMAND_PREFIX = "mvn";
 	
 	
   /**
@@ -677,37 +652,85 @@ public final class BuildOrchestrator {
    */
   private @NotNull TwoObjects<String, String> calcMvnCmd(@NotEmpty List<String> args) {
     
-    String mvnCmd = args.getFirst();
+    final String rawCommand = args.getFirst();
     
-    final String mvnExecPath = assertExistingPath(calcPath(this.params.mavenFolder.value, "bin")
-                                                            , TRUE);
-                                                            
-    if (SystemUtils.IS_OS_WINDOWS && isEmpty(getExtension(mvnCmd))) {
+    // A quoted command is quoted for the OS command line, not in the file system :
+    
+    final boolean isQuoted = rawCommand.length() >= 2
+                             && rawCommand.charAt(ZERO_i) == DQChar
+                             && rawCommand.charAt(rawCommand.length() - ONE_i) == DQChar;
+                             
+    final String commandWithoutQuotes = isQuoted ?
+      rawCommand.substring(ONE_i, rawCommand.length() - ONE_i) : rawCommand;
       
-      // We are on Windows and in the Module declaration 'mvn' appears without extension, so try to add one :
+    final File commandFile = new File(commandWithoutQuotes);
+    
+    final String resultMvnCmd;
+    final String resultMvnExecPath;
+    
+    if (commandFile.isAbsolute()) {
+      
+      // : The command carries its own folder, so there is no Maven folder to prepend :
+      
+      resultMvnCmd = commandFile.getName();
+      resultMvnExecPath = commandFile.getParent();
+    }
+    else {
+      
+      final String mvnExecPath = assertExistingPath(calcPath(this.params.mavenFolder.value, "bin"), TRUE);
+      
+      resultMvnCmd = addExtensionIfMissing(commandFile.getName(), mvnExecPath);
+      resultMvnExecPath = mvnExecPath;
+    }
+    return new TwoObjects<>(resultMvnCmd, resultMvnExecPath);
+  }
+  
+  /**
+   * Adds the extension of the Maven executable to a command name that has none, when running on Windows and such an
+   * executable exists in the given folder (e.g. {@code mvn} becomes {@code mvn.cmd}).
+   *
+   * @param commandName The name of the executable, as written in the Module declaration (e.g. {@code mvn}).<br>
+   *
+   * @param mvnExecPath The path to the folder of the Maven executable.<br>
+   *
+   * @return The given name with the extension of the Maven executable, when one was found; the given name otherwise.
+   */
+  private static @NotNull String addExtensionIfMissing(@NotBlank String commandName, @NotBlank String mvnExecPath) {
+    
+    final String result;
+    
+    if (SystemUtils.IS_OS_WINDOWS && isEmpty(getExtension(commandName))) {
+      
+      String cmdWithExtension = commandName;
       
       for (final String ext : asList("cmd", "exe")) {
         
-        if (checkIsExistingFile(calcPath(mvnExecPath, mvnCmd + EXTENSION_SEPARATOR + ext)) == null) {
+        if (checkIsExistingFile(calcPath(mvnExecPath, commandName + EXTENSION_SEPARATOR + ext)) == null) {
           
-          // : The Maven executable exists with this extension.
+          // : The Maven executable exists with this extension :
           
-          mvnCmd += EXTENSION_SEPARATOR + ext;
+          cmdWithExtension = commandName + EXTENSION_SEPARATOR + ext;
           
           break;
         }
       }
+      result = cmdWithExtension;
     }
-    return new TwoObjects<>(mvnCmd, mvnExecPath);
+    else {
+      
+      result = commandName;
+    }
+    return result;
   }
   
   /**
-   * Inserts the {@link #MVN_UTF8_OUTPUT_PROPERTIES} into the given OS command, when the command is Maven.<br><br>
+   * Inserts the {@link MavenUtilities#MVN_UTF8_OUTPUT_PROPERTIES} into the given OS command, when the command is
+   * Maven.<br><br>
    *
    * The properties go right after the command, so the command line reads, for example, {@code mvn
    * -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dstyle.color=never clean install}; a command that is not Maven is
-   * left as it is. Maven is recognised by the file name of the command, so an absolute path to its executable is
-   * covered too.
+   * left as it is. Whether a command is Maven is decided by {@link MavenUtilities#isMvnCommand(String)}, the same rule
+   * the Build List validation uses.
    *
    * @param commandWithArgs The OS command and its args, as parsed from a Build List; the first element is the OS
    *                        command.<br>
@@ -719,24 +742,9 @@ public final class BuildOrchestrator {
     
     final String rawCommand = commandWithArgs.getFirst();
     
-    final boolean isQuoted = rawCommand.length() >= 2
-                             && rawCommand.charAt(ZERO_i) == DQChar
-                             && rawCommand.charAt(rawCommand.length() - ONE_i) == DQChar;
-                             
-    final String commandWithoutQuotes = isQuoted ?
-      rawCommand.substring(ONE_i, rawCommand.length() - ONE_i) : rawCommand;
-      
-    final int lastSeparatorIndex = Math.max(commandWithoutQuotes.lastIndexOf(BACKSLASHChar)
-                                          , commandWithoutQuotes.lastIndexOf(SLASHChar));
-                                          
-    final String commandLeaf = commandWithoutQuotes.substring(lastSeparatorIndex + ONE_i);
-    
-    final boolean isMvnCommand = commandLeaf.regionMatches(true, ZERO_i, MVN_COMMAND_PREFIX, ZERO_i
-                                                         , MVN_COMMAND_PREFIX.length());
-                                                         
     final List<String> result;
     
-    if (isMvnCommand) {
+    if (isMvnCommand(rawCommand)) {
       
       // : The command is Maven, so insert the properties right after it :
       

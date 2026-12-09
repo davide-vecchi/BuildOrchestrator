@@ -28,6 +28,7 @@ import static build_orchestrator.BuildOrchestratorTestUtilities.newAppContextFor
 import static dfile.file.FileUtilities.calcPath;
 import static dfile.file.FileUtilities.newValidatedFile;
 import static dfile.file.FileUtilities.write;
+import static dmaven.MavenUtilities.MVN_UTF8_OUTPUT_PROPERTIES;
 import static dlog.log.Log.writeLogsHeaders;
 import static dtest.TestUtilities.assertFilesEqual;
 import static dutil.exception.ExceptionUtilities.calcUnchecked;
@@ -453,14 +454,14 @@ public class BuildOrchestratorTest {
   }
   
   /**
-   * Verifies {@link BuildOrchestrator#withUtf8OutputProperties(List)}: a Maven command gets the two UTF-8 output
+   * Verifies {@link BuildOrchestrator#withUtf8OutputProperties(List)}: a Maven command gets the three UTF-8 output
    * properties right after it, whatever the spelling of its executable, while a command that is not Maven is left
    * untouched.
    */
   @Test
   public void utf8OutputPropertiesTest() {
     
-    Assert.assertEquals(BuildOrchestrator.MVN_UTF8_OUTPUT_PROPERTIES
+    Assert.assertEquals(MVN_UTF8_OUTPUT_PROPERTIES
                       , List.of("-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-Dstyle.color=never")
                       , "The properties must be the three documented ones.");
                       
@@ -503,7 +504,7 @@ public class BuildOrchestratorTest {
     
     Assert.assertEquals(result.getFirst(), expectedCommand, description + " : the command must be kept as written.");
     
-    Assert.assertEquals(result.subList(1, 4), BuildOrchestrator.MVN_UTF8_OUTPUT_PROPERTIES
+    Assert.assertEquals(result.subList(1, 4), MVN_UTF8_OUTPUT_PROPERTIES
                       , description + " : the properties must go right after the command.");
                       
     Assert.assertEquals(result.subList(4, result.size()), commandWithArgs.subList(1, commandWithArgs.size())

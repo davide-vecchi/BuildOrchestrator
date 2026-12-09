@@ -161,7 +161,8 @@ A Build List file is made of sections introduced by headers in square brackets:
 - **`[Modules]`** — the modules to build, in order. An entry is either:
   - a module block of 2 or 3 lines:
     1. the filesystem path of the module's folder (where its `pom.xml` is),
-    2. the build command to run for it (with any arguments),
+    2. the build command to run for it (with any arguments); it must be Maven's launcher: `mvn`, `mvn.cmd` or `mvn.exe`,
+       or the quoted path to one of them (case-insensitive; `mvnw` is not accepted),
     3. *optional* — the destination folder where the module's built artifact must be moved (omit to not move it);
   - a reference to another Build List, one line: `BuildList: <path>`. The marker is case-insensitive; the rest of the
     line is the path, absolute or relative to this Build List's folder. `BuildList:` is a reserved prefix: a module

@@ -53,7 +53,7 @@ $DEPS = @(
     "djavalibraries/dlog/2.4.1",
     "djavalibraries/duserinputoutput/3.0.0",
     "djavalibraries/dparam/3.0.1",
-    "djavalibraries/dmaven/2.3.3",
+    "djavalibraries/dmaven/2.4.0-SNAPSHOT",
     "djavalibraries/dtest/2.2.5",
     "djavalibraries/dsax/2.2.5",
     "djavalibraries/dxml/2.2.5",
