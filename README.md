@@ -181,8 +181,10 @@ list's own modules in any order, and its `[Initialization]` commands run immedia
   list higher up wins, so a nested `NoPause` matters only when no including list sets it.
 - The same Build List can be referenced only once per list, and a list can never include itself directly or through
   another list: duplicates and cycles are rejected.
-- Errors name the inclusion chain and the position inside each file, e.g. `parent.TXT:12 -> child.TXT:5: ...`; a
-  missing referenced file and a referenced file that is not a valid Build List are both reported there.
+- Errors name the inclusion chain: the position of the reference, then an arrow and the referenced file's own message,
+  which already names that file and its line (e.g. `parent.TXT:12 -> Invalid section name 'X' at line 5 in file
+  child.TXT ...`); a missing referenced file and a referenced file that is not a valid Build List are both reported
+  there.
 
 See `src/main/resources/Build List BuildOrchestrator.TXT` for a working example (it builds BuildOrchestrator itself).
 
