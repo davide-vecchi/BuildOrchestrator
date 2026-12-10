@@ -47,16 +47,16 @@ $BO_VERSION = "2.4.1-SNAPSHOT"
 # Dependencies required by BuildOrchestrator (direct + transitive)
 # Format: groupId/artifactId/version
 $DEPS = @(
-    "djavalibraries/dapplication/2.4.2",
-    "djavalibraries/dutil/2.5.1",
-    "djavalibraries/dfile/3.0.0",
+    "djavalibraries/dapplication/2.4.3-SNAPSHOT",
+    "djavalibraries/dutil/2.5.2-SNAPSHOT",
+    "djavalibraries/dfile/3.0.1-SNAPSHOT",
     "djavalibraries/dlog/2.4.1",
-    "djavalibraries/duserinputoutput/3.0.0",
-    "djavalibraries/dparam/3.0.1",
+    "djavalibraries/duserinputoutput/3.0.1-SNAPSHOT",
+    "djavalibraries/dparam/3.0.2-SNAPSHOT",
     "djavalibraries/dmaven/2.4.0-SNAPSHOT",
-    "djavalibraries/dtest/2.2.5",
-    "djavalibraries/dsax/2.2.5",
-    "djavalibraries/dxml/2.2.5",
+    "djavalibraries/dtest/2.2.6-SNAPSHOT",
+    "djavalibraries/dsax/2.2.6-SNAPSHOT",
+    "djavalibraries/dxml/2.2.6-SNAPSHOT",
     "javalibraries3rdparty/threadsafenumberformat/2.2.2"
 )
 

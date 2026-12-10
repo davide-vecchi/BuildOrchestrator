@@ -7,6 +7,18 @@
 
 ### Changed
 
+- Update the `duserinputoutput` dependency to its latest version.
+
+- Update the `dtest` dependency to its latest version.
+
+- Update the `dparam` dependency to its latest version.
+
+- Update the `dfile` dependency to its latest version.
+
+- Update the `dapplication` dependency to its latest version.
+
+- Update the `dutil` dependency to its latest version.
+
 - Update the `dmaven` dependency to its latest version.
 
 - A module block's command may now also name Maven's launcher with its extension (`mvn.cmd`, `mvn.exe`) or give the quoted path to it, not only the bare `mvn`: the validation and the run now share a single rule (`MavenUtilities.isMvnCommand`), where before the parser accepted only `mvn` while the runner already handled an extension or a path.
