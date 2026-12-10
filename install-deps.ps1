@@ -49,7 +49,7 @@ $BO_VERSION = "2.4.1-SNAPSHOT"
 $DEPS = @(
     "djavalibraries/dapplication/2.4.3-SNAPSHOT",
     "djavalibraries/dutil/2.5.2-SNAPSHOT",
-    "djavalibraries/dfile/3.0.1-SNAPSHOT",
+    "djavalibraries/dfile/4.0.0-SNAPSHOT",
     "djavalibraries/dlog/2.4.1",
     "djavalibraries/duserinputoutput/3.0.1-SNAPSHOT",
     "djavalibraries/dparam/3.0.2-SNAPSHOT",

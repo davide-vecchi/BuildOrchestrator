@@ -45,7 +45,7 @@ declare -a DEPS=(
     "djavalibraries/dutil/2.5.2-SNAPSHOT"
     "djavalibraries/dlog/2.4.1"
     "djavalibraries/duserinputoutput/3.0.1-SNAPSHOT"
-    "djavalibraries/dfile/3.0.1-SNAPSHOT"
+    "djavalibraries/dfile/4.0.0-SNAPSHOT"
     "djavalibraries/dparam/3.0.2-SNAPSHOT"
     "djavalibraries/dmaven/2.4.0-SNAPSHOT"
     "djavalibraries/dtest/2.2.6-SNAPSHOT"
