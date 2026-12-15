@@ -1,7 +1,7 @@
 /**
  * Created by Davide on 2026-01-28 .
  */
-
+ 
 package build_orchestrator;
 
 import application.AAppContext;
@@ -10,7 +10,6 @@ import dparam.AParams;
 import dparam.ParamMono;
 import dparam.ParamMulti;
 import dparam.pvdc.AValueChangeInfo;
-import dutil.string.value_parser.BooleanStringParser;
 import dutil.string.value_parser.LongStringParser;
 import dutil.string.value_parser.NeutralStringParser;
 import dutil.value_holder.ObjectAndDescr;
@@ -151,8 +150,11 @@ public class BuildOrchestratorParams extends AParams<Object> {
 	/**
 	 * Non-public constructor.
 	 *
-	 * @param configurationMap {@link #configurationMap}.
-	 * @param sourceDescr      {@link #sourceDescr}.
+	 * @param configurationMap {@link #configurationMap}.<br>
+	 *
+	 * @param sourceDescr      {@link #sourceDescr}.<br>
+	 *
+	 * @param appContext       {@link #appContext}.
 	 */
 	BuildOrchestratorParams(@NotNull Map<String, String> configurationMap, String sourceDescr, @NotNull AAppContext appContext) {
 		
@@ -195,7 +197,10 @@ public class BuildOrchestratorParams extends AParams<Object> {
     
     this.runInScriptIfWin = newParamMulti("RunInScriptIfWin", ONE_i);
   }
-	
+  
+	/**
+	 * @see AParams#populate()
+	 */
 	@Override
 	public void populate() {
 		
@@ -222,17 +227,20 @@ public class BuildOrchestratorParams extends AParams<Object> {
 																																 L(DEFAULT_COMMAND_TIMEOUT_MS));
     // Param CaptureBuildOutput :
     
-    this.captureBuildOutput.setValueParser(new BooleanStringParser()).loadOptionalValue(FALSE);
+    loadBooleanParam(this.captureBuildOutput, FALSE);
     
     // Param ShowCapturedOutput :
     
-    this.showCapturedOutput.setValueParser(new BooleanStringParser()).loadOptionalValue(FALSE);
+    loadBooleanParam(this.showCapturedOutput, FALSE);
     
     // Param RunInScriptIfWin :
     
     this.runInScriptIfWin.setValueParser(new NeutralStringParser()).loadOptionalValues(null);
   }
-	
+  
+	/**
+	 * @see AParams#validate()
+	 */
 	@Override
 	public void validate() {
 		
