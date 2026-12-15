@@ -74,7 +74,7 @@ public class BuildOrchestratorParams extends AParams<Object> {
 	 */
 	@Getter
   ParamMono<Object, String> buildListFilepath;
-	
+  
 	/**
 	 * Optional : The filesystem path to the Maven installation folder, AKA "Maven home" (not the Maven repository folder).<br><br>
 	 *
@@ -94,7 +94,7 @@ public class BuildOrchestratorParams extends AParams<Object> {
    */
   @Getter
   ParamMono<Object, String> mavenRepoFolder;
-	
+  
 	/**
 	 * Optional: The timeout of issuing a build command.
 	 */
@@ -145,8 +145,8 @@ public class BuildOrchestratorParams extends AParams<Object> {
    */
   @Getter
   ParamMulti<Object, String> runInScriptIfWin;
-	
-	
+  
+  
 	/**
 	 * Non-public constructor.
 	 *
@@ -180,7 +180,7 @@ public class BuildOrchestratorParams extends AParams<Object> {
     // Param MavenRepoFolder :
     
     this.mavenRepoFolder = newParamMono("MavenRepoFolder");
-		
+    
 		// Param CommandTimeoutMs :
 		
 		this.commandTimeoutMs  = newParamMono("CommandTimeoutMs");
@@ -255,7 +255,7 @@ public class BuildOrchestratorParams extends AParams<Object> {
     // Param MavenRepoFolder :
     
     validateExistingFolderPathParam(this.mavenRepoFolder);
-		
+    
 		// Param CommandTimeoutMs :
 		
 		final Long timeout = this.commandTimeoutMs.value;
@@ -263,7 +263,7 @@ public class BuildOrchestratorParams extends AParams<Object> {
 		handleParamValidationResult(this.commandTimeoutMs.name, timeout
 										 , timeout == null || timeout.longValue() >= ZERO_l
 									, "A non-negative number of milliseconds", this.sourceDescr);
-    
+									
     // Param CaptureBuildOutput :
     
     Boolean booleanValue = this.captureBuildOutput.value;
@@ -272,7 +272,7 @@ public class BuildOrchestratorParams extends AParams<Object> {
                      , booleanValue == TRUE || this.showCapturedOutput.value == FALSE
                   , "true otherwise " + this.showCapturedOutput.name + " must be false"
                 , this.sourceDescr);
-    
+                
     // Param ShowCapturedOutput :
     
     booleanValue = this.showCapturedOutput.value;
@@ -281,10 +281,10 @@ public class BuildOrchestratorParams extends AParams<Object> {
                      , booleanValue == FALSE || this.captureBuildOutput.value == TRUE
                   , "false otherwise " + this.captureBuildOutput.name + " must be true"
                 , this.sourceDescr);
-    
+                
     // Param RunInScriptIfWin :
     
     /* Already validated at loading time, see {@link ParamMulti#validateCounters()} . */
   }
-	
+  
 }
